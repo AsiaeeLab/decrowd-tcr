@@ -1,0 +1,8 @@
+cohort,rank_bin,responder_pct,bystander_pct
+ImmuneCODE_Expanding(N=55),1-10,5.82,83.64
+ImmuneCODE_Expanding(N=55),11-25,8.36,78.91
+ImmuneCODE_Expanding(N=55),26-50,9.24,77.53
+ImmuneCODE_Expanding(N=55),51-100,9.96,73.78
+ImmuneCODE_Expanding(N=55),101-250,8.23,70.61
+ImmuneCODE_Expanding(N=55),251-500,4.71,60.23
+ImmuneCODE_Expanding(N=55),501-1000,0.99,41.03

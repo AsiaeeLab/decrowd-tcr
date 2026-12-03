@@ -1,0 +1,5 @@
+pareto_alpha,x_star_log_f,f_star,expected_apex_log_f,mc_apex_log_f,apex_minus_x_star,regime
+2.6,-4.9215,0.007288,-7.1295,-7.1549,-2.208,Monotone_Top
+2.0,-5.355,0.004724,-5.8144,-5.8253,-0.4594,Monotone_Top
+1.5,-5.7163,0.003292,-3.9149,-3.96,1.8013,Inverted_U_Interior_Peak
+1.15,-5.9691,0.002556,-1.6025,-1.5484,4.3666,Inverted_U_Interior_Peak

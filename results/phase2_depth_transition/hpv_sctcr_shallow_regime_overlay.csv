@@ -1,0 +1,7 @@
+sample,total_cells_N,nonsingleton_clones,n_hpv_pos_in_nonsing,frac_pos_with_wave,abundance_yield25,ceiling_prior_yield25
+HPV34_met_lymph_node,7576,520,24,0.125,12.0,20.0
+HPV34_primary_tumor,5678,393,17,0.235,16.0,12.0
+HPV51_met_lymph_node,4142,343,0,0.0,0.0,0.0
+HPV51_primary_tumor,2783,214,2,0.0,0.0,0.0
+HPV7_met_lymph_node,2210,228,2,0.0,0.0,0.0
+HPV7_primary_tumor,2914,264,2,0.0,0.0,0.0

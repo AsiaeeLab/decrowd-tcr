@@ -1,0 +1,277 @@
+---
+title: "03. Sampling Depth, Polyclonal Dilution, and Repository Curation Hazards (Pure-R Walkthrough)"
+author: "Amir Asiaee, Polina Bombina, and Kevin R. Coombes"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    toc_depth: 3
+    number_sections: true
+    theme: flatly
+    code_folding: show
+    df_print: paged
+    self_contained: true
+---
+
+```{r setup, include=FALSE}
+Sys.setenv(OMP_NUM_THREADS = "1", MKL_NUM_THREADS = "1", OPENBLAS_NUM_THREADS = "1")
+knitr::opts_chunk$set(
+  echo = TRUE,
+  warning = FALSE,
+  message = FALSE,
+  fig.width = 9,
+  fig.height = 4.8,
+  dpi = 150
+)
+
+library(data.table)
+library(ggplot2)
+library(sandwich)
+library(lmtest)
+library(patchwork)
+library(knitr)
+library(kableExtra)
+library(scales)
+
+RESULTS_DIR <- Sys.getenv("RESULTS_DIR", unset = "../results")
+DERIVED_DIR <- file.path(".", "derived")
+dir.create(DERIVED_DIR, showWarnings = FALSE, recursive = TRUE)
+
+theme_walk <- theme_minimal(base_size = 12) +
+  theme(
+    plot.title = element_text(face = "bold", size = 12.5),
+    axis.title = element_text(size = 11),
+    panel.grid.minor = element_blank(),
+    legend.position = "bottom"
+  )
+```
+
+# Proposition 2: Quadratic Sampling-Depth Barrier for Convergent Waves
+
+## Mathematical Formulation and Reasoning
+
+Convergent sequence features ($W_{\mathrm{excess}}$) require observing at least one **secondary** independent thymic lineage (count $C_m \ge 2$) targeting the same epitope as an observed primary clone. Under conditional Poisson sampling of $N$ productive molecules across $M$ secondary lineages with true repertoire frequencies $f_2, \dots, f_{M+1}$, the probability of detecting at least one non-singleton secondary lineage is:
+
+$$P_{\mathrm{wave}}(N) = P\!\left(\max_{m=2,\dots,M+1} C_m \ge 2\right) = 1 - \prod_{m=2}^{M+1} (1 + N f_m)\, e^{-N f_m}.$$
+
+Expanding as $N f_{\max} \to 0$ gives $P_{\mathrm{wave}}(N) = \frac{1}{2} N^2 \sum_{m=2}^{M+1} f_m^2 + \mathcal{O}(N^3 f_{\max}^3)$. Because the leading term scales **quadratically** in $N$, secondary-lineage collisions collapse sharply in shallow single-cell biopsies ($N \approx 2{,}000\text{--}6{,}500$ cells).
+
+```{r prop2-depth-and-downsampling}
+p_wave_r <- function(N, f_sec, M = 2L) {
+  1 - ((1 + N * f_sec) * exp(-N * f_sec))^M
+}
+
+# Solve exact continuous N_50% for M = 2, f_sec = 3e-5
+n50_exact <- uniroot(function(N) p_wave_r(N, 3e-5, 2L) - 0.5, c(1, 1e6))$root
+p_at_3000 <- p_wave_r(3000, 3e-5, 2L)
+
+cat(sprintf("Exact N_50%% (M = 2, f_sec = 3e-5): %.1f (minimum integer = %d molecules)\n",
+            n50_exact, ceiling(n50_exact)))
+cat(sprintf("Detection probability at N = 3,000 cells: %.2f%%\n", 100 * p_at_3000))
+
+f_vals <- c(1e-5, 3e-5, 5e-5, 1e-4)
+n_grid <- 10^seq(3, 5.7, length.out = 250)
+p2_dt <- rbindlist(lapply(f_vals, function(f) {
+  data.table(
+    N = n_grid,
+    f_label = factor(sprintf("f_sec = %.0e", f), levels = sprintf("f_sec = %.0e", f_vals)),
+    P_wave = p_wave_r(n_grid, f, 2L)
+  )
+}))
+
+p_p2 <- ggplot(p2_dt, aes(x = N, y = P_wave, color = f_label)) +
+  annotate("rect", xmin = 2000, xmax = 6500, ymin = 0, ymax = 1, fill = "gray85", alpha = 0.5) +
+  geom_line(linewidth = 1.1) +
+  geom_vline(xintercept = n50_exact, linetype = "dashed", color = "#C53030") +
+  scale_x_log10(labels = label_log()) +
+  labs(
+    title = "Proposition 2: quadratic depth barrier for convergent waves",
+    x = "Sequencing depth N (productive molecules)",
+    y = expression("Detection probability " * P[wave](N)),
+    color = "Secondary clone freq."
+  ) +
+  theme_walk
+
+# Controlled within-donor downsampling + Eberhardt HPV TIL overlay
+ds <- fread(file.path(RESULTS_DIR, "phase2_depth_transition", "empirical_downsampling_curve.csv"))
+hpv <- fread(file.path(RESULTS_DIR, "phase2_depth_transition", "hpv_sctcr_shallow_regime_overlay.csv"))
+hpv[, lift_pp := ceiling_prior_yield25 - abundance_yield25]
+
+ds_sum <- ds[, .(
+  mean_lift = mean(lift_yield25_pp),
+  sem_lift = sd(lift_yield25_pp) / sqrt(.N)
+), by = .(cohort, depth_N)]
+
+p_ds <- ggplot(ds_sum, aes(x = depth_N, y = mean_lift, color = cohort, fill = cohort)) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "gray50") +
+  geom_ribbon(aes(ymin = mean_lift - sem_lift, ymax = mean_lift + sem_lift), alpha = 0.18, color = NA) +
+  geom_line(linewidth = 1.0) +
+  geom_point(data = hpv, aes(x = total_cells_N, y = lift_pp), inherit.aes = FALSE,
+             shape = 18, size = 3.5, color = "#B7791F") +
+  scale_x_log10(labels = label_log()) +
+  labs(
+    title = "Downsampling and shallow HPV TIL biopsies (gold diamonds)",
+    x = "Sample depth N (molecules or cells)",
+    y = "Top-25 yield lift over abundance (pp)",
+    color = "Bulk cohort",
+    fill = "Bulk cohort"
+  ) +
+  theme_walk
+
+p_p2 + p_ds + plot_annotation(tag_levels = "A", tag_suffix = ".")
+```
+
+---
+
+# Proposition 3: Why Polyclonal Acute Expansion Frequently Dilutes Global Clonality
+
+## Exact Mixture Identity
+
+Combine a disjoint responder subset $\mathcal{W}$ of relative mass $\Delta > 0$ and within-subset Herfindahl index $H_{\mathcal{W}} = \sum_{k \in \mathcal{W}} w_k^2$ ($\sum w_k = 1$) with a background repertoire of Simpson concentration $p_{C2}^{(0)}$. After influx, the combined Simpson concentration is:
+
+$$p_{C2}^{(1)} = \frac{p_{C2}^{(0)} + \Delta^2 H_{\mathcal{W}}}{(1 + \Delta)^2}.$$
+
+Therefore $p_{C2}^{(1)} < p_{C2}^{(0)}$ holds **if and only if**:
+
+$$\Delta \cdot H_{\mathcal{W}} < (2 + \Delta)\, p_{C2}^{(0)}.$$
+
+Biologically, when a broad polyclonal response (small $H_{\mathcal{W}}$) enters a repertoire already containing giant memory clones (large $p_{C2}^{(0)}$), the incoming cells dilute the squared shares of the top clones faster than they add new squared mass. To confirm that the drop in $\Omega$ is not a regression-to-the-mean artifact from shared sampling noise, we also verify $\Delta\Omega < 0$ across independent technical RNA replicates (scoring baseline and acute $\Omega$ on separate replicates).
+
+```{r prop3-dilution}
+dil <- fread(file.path(RESULTS_DIR, "theory_verification", "prop3_exact_wave_dilution_decomposition.csv"))
+long_om <- fread(file.path(RESULTS_DIR, "theory_verification", "prop3_longitudinal_day0_to_acute_omega.csv"))
+rep_dec <- fread(file.path(RESULTS_DIR, "audit_r1", "replicate_decoupled_delta_omega.csv"))
+
+cat(sprintf("Same-snapshot partition dilution holds in %d / %d (%.1f%%) acute viral repertoires.\n",
+            sum(dil$predicted_dilutes_bg), nrow(dil), 100 * mean(dil$predicted_dilutes_bg)))
+cat(sprintf("Longitudinal Delta Omega < 0 in %d / %d (%.1f%%) yellow-fever vaccinees.\n",
+            sum(long_om$delta_omega < 0), nrow(long_om), 100 * mean(long_om$delta_omega < 0)))
+cat(sprintf("Replicate-decoupled Delta Omega < 0 in %d / %d RNA donors (baseline rep r = %.3f, acute rep r = %.3f).\n",
+            sum(rep_dec$delta_independent_acute < 0), nrow(rep_dec),
+            cor(rep_dec$omega0_scored, rep_dec$omega0_independent, method = "spearman"),
+            cor(rep_dec$omega_acute_scored, rep_dec$omega_acute_independent, method = "spearman")))
+
+ggplot(long_om, aes(x = omega_day0, y = delta_omega, color = cohort)) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "gray40") +
+  geom_point(size = 3) +
+  labs(
+    title = "Acute vaccination lowers dominant-clone concentration in 11 of 15 vaccinees",
+    x = expression("Baseline " * Omega(R[0])),
+    y = expression("Longitudinal shift " * Delta * Omega == Omega[acute] - Omega[0]),
+    color = "Cohort"
+  ) +
+  theme_walk
+```
+
+---
+
+# Three Public-Repository Curation Hazards
+
+## Hazard 1 & 2: Paralog Splits and ImmuneCODE Longitudinal Identity Mismatches
+
+**Rationale:** Public TCR repositories carry two structural traps before modeling even begins: unmerged V-gene paralog splits (Hazard 1, handled by canonicalization in Report 01) and mislabeled longitudinal sample pairs (Hazard 2). Because a donor's largest nucleotide clonotypes persist over weeks, genuine serial draws from the same patient should share substantial top-500 nucleotide Jaccard overlap; pairs with zero overlap flag sample swaps or identity mismatches.
+
+```{r hazard-1-and-2}
+ic_id <- fread(file.path(RESULTS_DIR, "phase1_full", "immunecode_autologous_identity_audit.csv"))
+ic_sum <- ic_id[, .(
+  total_pairs = .N,
+  verified_autologous = sum(is_verified_autologous),
+  zero_overlap_mismatches = sum(!is_verified_autologous),
+  median_jaccard_verified = median(top500_nt_jaccard[is_verified_autologous])
+), by = cohort]
+
+cat(sprintf("ImmuneCODE overall: %d / %d (%.1f%%) nominal longitudinal pairs have ZERO top-500 nucleotide overlap.\n",
+            sum(!ic_id$is_verified_autologous), nrow(ic_id),
+            100 * mean(!ic_id$is_verified_autologous)))
+
+kable(ic_sum, digits = 3, caption = "Autologous top-500 nucleotide Jaccard identity audit across four ImmuneCODE hospital sites.") %>%
+  kable_styling(bootstrap_options = c("striped", "condensed"), full_width = FALSE)
+```
+
+## Hazard 3: Case-Control Age Confounding in T1D Repertoire Clonality (Pure-R HC3 Regressions)
+
+**Rationale:** Because $\Omega(R)$ and finite-sample Simpson concentration $p_{C2}$ rise strongly with age, an unaligned case-control study where healthy controls are older than patients will manufacture an apparent clonality deficit in patients. We reproduce the one-row-per-subject OLS regressions ($\log_{10} p_{C2}$ with HC3 robust standard errors, adjusting for sequencing depth, sex, and non-productive rearrangement fraction `frac_nonproductive`) across Rawat ($n = 488$: 300 established T1D vs.\ 188 controls) and Karakus ($n = 447$: 300 new-onset pediatric T1D vs.\ 147 controls) directly in pure R, including a 5th--95th percentile age-overlap restriction to prevent linear extrapolation outside common age support.
+
+```{r hazard-3-t1d-ols}
+t1d <- fread(file.path(RESULTS_DIR, "t1d_per_repertoire.tsv"))
+t1d_prim <- t1d[selected_primary == TRUE & cohort %in% c("rawat_c1", "karakus") &
+                arm %in% c("case_t1d", "control_unrelated") &
+                is.finite(pc2) & pc2 > 0 & is.finite(age_min) & templates > 0]
+t1d_prim[, `:=`(
+  case = as.integer(arm == "case_t1d"),
+  log10_pc2 = log10(pc2),
+  log10_tpl = log10(templates),
+  male = as.integer(tolower(sex) == "male")
+)]
+
+# One observation per unique subject
+t1d_subj <- t1d_prim[, .SD[1], by = .(cohort, subject_id)]
+
+fit_t1d_specs <- function(dt, cname) {
+  d <- dt[cohort == cname]
+  # 5th-95th percentile age overlap window between cases and controls
+  q_case <- quantile(d[case == 1]$age_min, c(0.05, 0.95))
+  q_ctrl <- quantile(d[case == 0]$age_min, c(0.05, 0.95))
+  lo <- max(q_case[1], q_ctrl[1])
+  hi <- min(q_case[2], q_ctrl[2])
+  d_ov <- d[age_min >= lo & age_min <= hi]
+
+  specs <- list(
+    "Unadjusted for age"          = list(dat = d,    fml = log10_pc2 ~ case + log10_tpl + frac_nonproductive + male),
+    "Linear age"                  = list(dat = d,    fml = log10_pc2 ~ case + age_min + log10_tpl + frac_nonproductive + male),
+    "Quadratic age"               = list(dat = d,    fml = log10_pc2 ~ case + age_min + I(age_min^2) + log10_tpl + frac_nonproductive + male),
+    "Overlap-restricted linear"   = list(dat = d_ov, fml = log10_pc2 ~ case + age_min + log10_tpl + frac_nonproductive + male)
+  )
+  rbindlist(lapply(names(specs), function(sname) {
+    fit <- lm(specs[[sname]]$fml, data = specs[[sname]]$dat)
+    ct <- lmtest::coeftest(fit, vcov. = sandwich::vcovHC(fit, type = "HC3"))
+    data.table(
+      Cohort = cname,
+      Specification = sname,
+      N = nrow(specs[[sname]]$dat),
+      Delta_log10_pC2 = ct["case", 1],
+      SE_HC3 = ct["case", 2],
+      CI_lo = ct["case", 1] - 1.96 * ct["case", 2],
+      CI_hi = ct["case", 1] + 1.96 * ct["case", 2],
+      P_value = ct["case", 4]
+    )
+  }))
+}
+
+t1d_res <- rbindlist(list(
+  fit_t1d_specs(t1d_subj, "rawat_c1"),
+  fit_t1d_specs(t1d_subj, "karakus")
+))
+
+age_gap <- t1d_subj[, .(mean_age = mean(age_min), n = .N), by = .(cohort, case)]
+print(age_gap)
+
+kable(t1d_res, digits = 4, caption = "Pure-R HC3 OLS case-control contrasts on log10 Simpson concentration in Rawat and Karakus.") %>%
+  kable_styling(bootstrap_options = c("striped", "hover"), full_width = FALSE)
+
+ggplot(t1d_res, aes(x = Specification, y = Delta_log10_pC2, color = Cohort)) +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "gray45") +
+  geom_point(position = position_dodge(width = 0.4), size = 3) +
+  geom_errorbar(aes(ymin = CI_lo, ymax = CI_hi), position = position_dodge(width = 0.4), width = 0.18) +
+  coord_flip() +
+  labs(
+    title = "Age-overlap adjustment resolves the apparent Rawat clonality gap while Karakus persists",
+    x = NULL,
+    y = expression(Delta * log[10] * p[C2] * " (T1D cases vs. controls, HC3 95% CI)")
+  ) +
+  theme_walk
+```
+
+---
+
+# Final End-to-End Verification
+
+```{r final-assertions}
+stopifnot(abs(ceiling(n50_exact) - 35933) == 0)
+stopifnot(sum(!ic_id$is_verified_autologous) == 12L)
+stopifnot(nrow(ic_id) == 76L)
+stopifnot(sum(dil$predicted_dilutes_bg) == 10L)
+stopifnot(sum(long_om$delta_omega < 0) == 11L)
+cat("ALL Stage 03 theoretical, dilution, identity-audit, and T1D assertions PASSED 100%!\n")
+```

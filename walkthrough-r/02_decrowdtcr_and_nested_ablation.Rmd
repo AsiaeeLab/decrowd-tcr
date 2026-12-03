@@ -1,0 +1,376 @@
+---
+title: "02. Proposition 1, DecrowdTCR, and Nested 4-Step Ablation (Pure-R Walkthrough)"
+author: "Amir Asiaee, Polina Bombina, and Kevin R. Coombes"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    toc_depth: 3
+    number_sections: true
+    theme: flatly
+    code_folding: show
+    df_print: paged
+    self_contained: true
+---
+
+```{r setup, include=FALSE}
+Sys.setenv(OMP_NUM_THREADS = "1", MKL_NUM_THREADS = "1", OPENBLAS_NUM_THREADS = "1")
+knitr::opts_chunk$set(
+  echo = TRUE,
+  warning = FALSE,
+  message = FALSE,
+  fig.width = 9,
+  fig.height = 4.8,
+  dpi = 150
+)
+
+library(data.table)
+library(ggplot2)
+library(patchwork)
+library(knitr)
+library(kableExtra)
+library(scales)
+
+RESULTS_DIR <- Sys.getenv("RESULTS_DIR", unset = "../results")
+DERIVED_DIR <- file.path(".", "derived")
+dir.create(DERIVED_DIR, showWarnings = FALSE, recursive = TRUE)
+
+theme_walk <- theme_minimal(base_size = 12) +
+  theme(
+    plot.title = element_text(face = "bold", size = 12.5),
+    axis.title = element_text(size = 11),
+    panel.grid.minor = element_blank(),
+    legend.position = "bottom"
+  )
+```
+
+# Mathematical Formulation: Why Heavy Memory Tails Break Monotonic Ranking (Proposition 1)
+
+## Biological Intuition
+
+Acute antigen-specific responders start from rare naive precursors and undergo a bounded 10--18-day burst, placing most responders in an intermediate frequency band ($10^{-4.5}$ to $3 \times 10^{-3}$). Stationary background clones, by contrast, follow a heavy-tailed power law driven by lifelong homeostatic expansion. When a donor's memory tail is heavier, the very largest clones are overwhelmingly stationary memory clones rather than fresh responders.
+
+## Exact Log-Likelihood Ratio (Proposition 1)
+
+Let $f$ denote a clone's repertoire frequency and $X = \ln f$ its natural log-frequency above a lower cutoff $x_{\min} = \ln f_{\min}$. Model the two competing clone populations as:
+
+- **Stationary background ($H_0$):** Pareto density $p_0(f \mid \alpha) = \alpha f_{\min}^{\alpha} f^{-(\alpha + 1)}$ for $f \ge f_{\min}$ ($\alpha > 1$), which transforms on the log scale to an exponential density $g_0(x \mid \alpha) = \alpha \exp\{-\alpha(x - x_{\min})\}$. Smaller $\alpha$ means a heavier upper tail (more memory crowding).
+- **Acute responder burst ($H_1$):** Log-normal frequency, i.e., $X \mid H_1 \sim \mathcal{N}(\mu_1, \sigma_1^2)$.
+
+Taking the log-likelihood ratio $\Lambda(x; \alpha) = \ln\{g_1(x)/g_0(x \mid \alpha)\}$ yields an exact **concave quadratic** in $x$ with fixed curvature $-1/\sigma_1^2$:
+
+$$\Lambda(x; \alpha) = -\frac{(x - \mu_1)^2}{2\sigma_1^2} + \alpha(x - x_{\min}) - C(\alpha), \qquad x^*(\alpha) = \mu_1 + \alpha \sigma_1^2.$$
+
+Meanwhile, the expected maximum log-frequency among $n_{\mathrm{bg}}$ independent background draws is $\mathbb{E}[X_{(1)}] = x_{\min} + H_{n_{\mathrm{bg}}} / \alpha$, where $H_{n_{\mathrm{bg}}} = \sum_{k=1}^{n_{\mathrm{bg}}} 1/k$.
+
+**Key structural takeaway:** Decreasing $\alpha$ (a heavier memory tail) simultaneously pulls the responder optimum $x^*(\alpha)$ **downward** and pushes the largest background clones $\mathbb{E}[X_{(1)}]$ **upward**---creating a widening interior responder window without changing the quadratic curvature $-1/\sigma_1^2$.
+
+```{r prop1-and-interior-window}
+# Evaluate Proposition 1 analytically across four Pareto tail indices
+mu1 <- -6.8
+sigma1 <- 0.85
+x_min <- log(1e-5)
+alphas <- c(2.6, 2.0, 1.5, 1.15)
+x_grid <- seq(log(1e-5), log(5e-2), length.out = 400)
+
+prop1_dt <- rbindlist(lapply(alphas, function(a) {
+  x_star <- mu1 + a * sigma1^2
+  ll <- -(x_grid - mu1)^2 / (2 * sigma1^2) + a * (x_grid - x_min)
+  data.table(
+    alpha = factor(sprintf("alpha = %.2f", a), levels = sprintf("alpha = %.2f", alphas)),
+    log10_f = x_grid / log(10),
+    lambda_norm = ll - max(ll),
+    log10_f_star = x_star / log(10)
+  )
+}))
+
+p_prop1 <- ggplot(prop1_dt, aes(x = log10_f, y = lambda_norm, color = alpha)) +
+  geom_line(linewidth = 1.1) +
+  geom_vline(aes(xintercept = log10_f_star, color = alpha), linetype = "dotted", linewidth = 0.8) +
+  coord_cartesian(ylim = c(-10, 0.5)) +
+  labs(
+    title = "Proposition 1: heavier tails pull optimal responder frequency downward",
+    x = expression("Clone log"[10] * " frequency"),
+    y = expression("Normalized log-likelihood ratio " * Lambda(x * ";" * alpha)),
+    color = "Background tail"
+  ) +
+  theme_walk
+
+# Empirical rank-bin responder profiles across all four viral evaluation cohorts
+inv_u <- fread(file.path(RESULTS_DIR, "gate0", "dual_track_inverted_u_law.csv"))
+bin_order <- c("1-10", "11-25", "26-50", "51-100", "101-250", "251-500", "501-1000")
+inv_u[, rank_bin := factor(rank_bin, levels = bin_order)]
+
+p_inv_u <- ggplot(inv_u, aes(x = rank_bin, y = responder_pct, color = cohort, group = cohort)) +
+  geom_line(linewidth = 1.0) +
+  geom_point(size = 2.3) +
+  labs(
+    title = "Empirical responders peak at intermediate ranks, not ranks 1-10",
+    x = "Snapshot abundance rank bin",
+    y = "Verified acute responders (%)",
+    color = "Cohort"
+  ) +
+  theme_walk +
+  theme(axis.text.x = element_text(angle = 30, hjust = 1))
+
+p_prop1 + p_inv_u + plot_annotation(tag_levels = "A", tag_suffix = ".")
+```
+
+---
+
+# DecrowdTCR Scoring and Pure-R Sign-Constrained $L_2$ Logistic Estimation
+
+## Model Formula and Biophysical Reasoning
+
+For each non-singleton canonical clonotype $i$ in repertoire $R$, `DecrowdTCR` combines three interpretable signals:
+
+1. **Reference-standardized core abundance** $z_{\mathrm{core},i} = (\log_{10} \tilde{f}_i - \mu_{v,j,L}) / \sigma_{v,j,L}$, standardized within unstimulated strata defined by V unit, J gene, and complementarity-determining region 3 (CDR3) length.
+2. **Null-calibrated polyclonal wave excess** $W_{\mathrm{excess},i} = S_{\mathrm{ex},i} + 0.7\, M_{\mathrm{ex},i}$, combining synonymous nucleotide convergence after filtering sequencing errors ($S_{\mathrm{ex},i}$) and amino-acid neighbors differing by one interior residue ($M_{\mathrm{ex},i}$), each minus expected background sharing fitted on disjoint unstimulated repertoires.
+3. **Donor-specific solitary-apex penalty** modulated by $\Omega(R)$:
+
+$$C_{\mathrm{apex},i} = \max(0,\, z_{\mathrm{core},i} - 2.0)^2 \cdot \max(0,\, \Omega(R) + 2.35) \cdot \exp(-1.5\, W_{\mathrm{excess},i}).$$
+
+Why does this interaction work? A clone is penalized **only** when all three conditions hold simultaneously: (i) it sits far in the upper tail ($z_{\mathrm{core},i} > 2$), (ii) the donor's repertoire is actually crowded ($\Omega(R) > -2.35$, i.e., fewer than $223.9$ effective top clones), and (iii) the clone is solitary ($W_{\mathrm{excess},i} \approx 0$). Genuine polyclonal bursts with high $W_{\mathrm{excess},i}$ are spared by $\exp(-1.5 W_{\mathrm{excess},i})$.
+
+The **interpretable fixed-weight rule** requires zero training labels:
+
+$$s_{\mathrm{fixed},i} = z_{\mathrm{core},i} - 0.35\, C_{\mathrm{apex},i} + 1.20\, S_{\mathrm{ex},i} + 0.75\, M_{\mathrm{ex},i} + 0.15 \log(1 + n_{\mathrm{naive},i}) - 0.90\, H_{\mathrm{chron},i} - 0.40\, O_i,$$
+
+where $n_{\mathrm{naive},i}$ is the clone's non-top-200 sharing count across 335 healthy donors (public naive precursor availability), $H_{\mathrm{chron},i} = \log(1 + n_{\mathrm{top,healthy},i})$ penalizes sequences frequently appearing in the top 200 of healthy adults (chronic memory hits), and $O_i \in \{0,1\}$ flags non-canonical CDR3 sequences (not starting with C, ending with F/W, or length outside 11--16).
+
+For the **learned DecrowdTCR score**, we also include generic upper-tail curvature $a_i^2 = \max(0, z_{\mathrm{core},i} - 2.0)^2$ (`a_sq`) and fit an $L_2$-regularized ($\lambda_2 = 5.0$) binary logistic regression via `L-BFGS-B`. Here the binary outcome $y \in \{0,1\}$ indicates whether a clone is a verified acute responder. Box constraints in `L-BFGS-B` enforce the biophysical sign of each predictor (positive for abundance and convergence, non-positive for apex crowding and chronic-virus hits) to prevent overfitting across small vaccination training sets; normalizing sample weights to sum to 2,000 keeps the effective strength of the $\lambda_2 = 5.0$ ridge penalty invariant to training-set size. Below we demonstrate the exact pure-R `stats::optim(..., method = "L-BFGS-B")` solver that you can inspect and modify directly.
+
+```{r lbfgsb-pure-r-demo}
+fit_constrained_l2_logit_r <- function(X, y, weights = rep(1, length(y)), lambda2 = 5.0,
+                                       lower_beta, upper_beta) {
+  # Standardize predictors to match the Python L-BFGS-B formulation
+  mu <- colMeans(X)
+  sd_x <- apply(X, 2, sd)
+  sd_x[sd_x < 1e-8] <- 1.0
+  Xs <- scale(X, center = mu, scale = sd_x)
+  w <- weights / sum(weights) * 2000.0
+
+  obj_fn <- function(par) {
+    b0 <- par[1]
+    b <- par[-1]
+    eta <- b0 + as.vector(Xs %*% b)
+    # Numerically stable logistic negative log-likelihood + L2 penalty
+    nll <- sum(w * (pmax(eta, 0) - eta * y + log1p(exp(-abs(eta)))))
+    nll + 0.5 * lambda2 * sum(b^2)
+  }
+
+  grad_fn <- function(par) {
+    b0 <- par[1]
+    b <- par[-1]
+    p <- plogis(b0 + as.vector(Xs %*% b))
+    diff <- w * (p - y)
+    c(sum(diff), as.vector(crossprod(Xs, diff)) + lambda2 * b)
+  }
+
+  opt <- stats::optim(
+    par = rep(0, ncol(X) + 1L),
+    fn = obj_fn,
+    gr = grad_fn,
+    method = "L-BFGS-B",
+    lower = c(-Inf, lower_beta),
+    upper = c(Inf, upper_beta)
+  )
+  list(intercept = opt$par[1], beta = opt$par[-1], convergence = opt$convergence,
+       mu = mu, sd = sd_x)
+}
+
+# Smoke-test the pure-R solver on synthetic repertoire features with exact sign constraints
+set.seed(123)
+n_sim <- 600
+X_sim <- cbind(
+  z_core  = rnorm(n_sim, 1.5, 1.0),
+  a_sq    = pmax(0, rnorm(n_sim, 0.5, 1.0))^2,
+  C_apex  = rexp(n_sim, rate = 1.5),
+  S_ex    = rexp(n_sim, rate = 2.0),
+  M_ex    = rexp(n_sim, rate = 2.0),
+  H_chron = rexp(n_sim, rate = 2.5),
+  O_nonc  = rbinom(n_sim, 1, 0.08)
+)
+eta_true <- -1.2 + 0.9 * X_sim[, "z_core"] - 0.6 * X_sim[, "C_apex"] +
+  1.1 * X_sim[, "S_ex"] + 0.7 * X_sim[, "M_ex"] - 0.8 * X_sim[, "H_chron"]
+y_sim <- rbinom(n_sim, 1, plogis(eta_true))
+
+fit_demo <- fit_constrained_l2_logit_r(
+  X_sim, y_sim, lambda2 = 5.0,
+  lower_beta = c(0, -Inf, -Inf, 0, 0, -Inf, -Inf),
+  upper_beta = c(Inf, 0, 0, Inf, Inf, 0, 0)
+)
+stopifnot(fit_demo$convergence == 0L)
+print(round(setNames(fit_demo$beta, colnames(X_sim)), 3))
+```
+
+---
+
+# Head-to-Head Benchmarks: OLGA/ALICE and Orthogonal S1 Sorts
+
+**Rationale:** Before examining external SARS-CoV-2 generalization, we verify two critical points on the yellow-fever benchmarks. First, we compare DecrowdTCR against ALICE---a sequence-neighborhood enrichment baseline calibrated with OLGA 1.3.0 recombination probabilities---both at fixed top-25 budgets and at ALICE's own Benjamini--Hochberg ($q < 0.001$) call counts. Second, in yellow-fever donor S1, we check whether gains persist when ground-truth responders are defined independently of the scored bulk replicate: using a separate technical replicate (`replicate 2`) as the enrichment denominator for day-15 flow-sorted (FACS) activated effectors and 2-year yellow-fever (NS4b-dextramer) memory T cells, plus denominator-free multimer presence and VDJdb database matches.
+
+```{r alice-and-s1}
+alice <- fread(file.path(RESULTS_DIR, "audit_r1", "alice_native_threshold_parity.csv"))
+alice_bh <- alice[bh_scope == "official_pooled_Dgt2"]
+
+alice_sum <- alice_bh[, .(
+  n_donors = .N,
+  total_native_calls = sum(`native_calls_BH_q<0.001`),
+  alice_hits = sum(native_call_hits),
+  alice_yield_pct = 100 * sum(native_call_hits) / sum(`native_calls_BH_q<0.001`),
+  learned_hits_matched_B = sum(L_D_hits_at_matched_budget),
+  learned_yield_pct = 100 * sum(L_D_hits_at_matched_budget) / sum(`native_calls_BH_q<0.001`),
+  fixed_hits_matched_B = sum(fw_D_hits_at_matched_budget),
+  fixed_yield_pct = 100 * sum(fw_D_hits_at_matched_budget) / sum(`native_calls_BH_q<0.001`)
+), by = alice]
+
+kable(alice_sum, digits = 2, caption = "Exact OLGA 1.3.0 ALICE native BH q < 0.001 budgets vs. DecrowdTCR at identical per-donor budgets (Pogorelyy n = 6).") %>%
+  kable_styling(bootstrap_options = c("striped", "hover"), full_width = FALSE)
+
+s1 <- fread(file.path(RESULTS_DIR, "audit_r1", "s1_endpoint_denominator_sensitivity.csv"))
+s1_sub <- s1[label %in% c(
+  "facsD15_vs_D15rep2",
+  "dext2y_vs_D15rep2",
+  "dext2y_presence_c1",
+  "vdjdb_yf_public_match"
+) & method %in% c("A_abundance", "alice_basic", "fw_D", "L_D")]
+
+kable(dcast(s1_sub, label ~ method, value.var = "hits@25"),
+      caption = "Donor S1 top-25 recovery across independent replicate-2 denominators and denominator-free multimer/VDJdb checks.") %>%
+  kable_styling(bootstrap_options = c("striped", "condensed"), full_width = FALSE)
+```
+
+---
+
+# External SARS-CoV-2 Nested 4-Step Ablation ($n = 64$ Patients)
+
+**Rationale:** How much of DecrowdTCR's external gain comes from generic abundance curvature or sequence convergence alone, and how much specifically requires **donor-specific $\Omega(R)$ conditioning**? We structure the ablation in four nested steps across all 64 external SARS-CoV-2 patients (2 Minervina UMI-RNA + 62 evaluable ImmuneCODE gDNA patients; 1,600 top-25 slots):
+
+- **Model A:** Raw core abundance or reference-standardized $z_{\mathrm{core}}$ alone.
+- **Model B:** Adds generic upper-tail curvature ($a_i^2$, without donor-specific $\Omega$).
+- **Model C / $\mathrm{C}_{\mathrm{const}}$:** Adds sequence convergence and healthy sharing, either without $\Omega$ (Model C) or with a constant cohort-median $\bar{\Omega}$ penalty (Model $\mathrm{C}_{\mathrm{const}}$).
+- **Model D / $\mathrm{D}_{\mathrm{LOO}}$:** Replaces constant $\bar{\Omega}$ with donor-specific $\Omega(R)$, plus a leave-candidate-out check $\Omega_{-i}(R)$ (`D_LOO`) ruling out self-inclusion artifacts.
+
+Because every model is scored on the same 64 patients and per-patient top-25 hit counts are discrete and skewed, we compare models with paired two-sided Wilcoxon signed-rank tests and compute 95% confidence intervals via 4,000 donor-resampled bootstraps live in R.
+
+```{r nested-ablation-r}
+hits_sub <- fread(file.path(RESULTS_DIR, "audit_r1", "per_donor_integer_hits.csv"))
+hits_omer <- fread(file.path(RESULTS_DIR, "audit_r1", "per_donor_integer_hits_omer.csv"))
+hits_exact <- fread(file.path(RESULTS_DIR, "audit_r1", "per_donor_integer_hits_exact.csv"))
+
+ext64 <- hits_sub[grepl("ext64", sets)]
+cat("External SARS-CoV-2 evaluable patients:", nrow(ext64), "| Top-25 slots:", 25 * nrow(ext64), "\n")
+
+# Summarize nested ablation models on exact top-25 and top-50 integer hits
+models_check <- c(
+  "Model A: Raw abundance"         = "A_abundance",
+  "Model A: Ref-std z_core"        = "A_refstd",
+  "Model B: Learned curvature"     = "L_B",
+  "Model B: Fixed-wt curvature"    = "fw_B",
+  "Model C: Fixed-wt no Omega"     = "fw_C",
+  "Model C_const: Fixed-wt bar-Om" = "fw_Cconst",
+  "Model D: Fixed-wt donor Omega"  = "fw_D",
+  "Model D_LOO: Leave-clone-out"   = "fw_D_LOO",
+  "Model C: Learned no Omega"      = "L_C",
+  "Model C_const: Learned bar-Om"  = "L_Cconst",
+  "Model D: Learned donor Omega"   = "L_D"
+)
+
+abl_tbl <- rbindlist(lapply(names(models_check), function(lbl) {
+  pref <- models_check[[lbl]]
+  h25 <- sum(ext64[[paste0(pref, "@25")]])
+  h50 <- sum(ext64[[paste0(pref, "@50")]])
+  data.table(
+    Model = lbl,
+    Hits_Top25 = h25,
+    Yield_Top25_pct = 100 * h25 / (25 * nrow(ext64)),
+    Hits_Top50 = h50,
+    Yield_Top50_pct = 100 * h50 / (50 * nrow(ext64))
+  )
+}))
+
+kable(abl_tbl, digits = 2, caption = "Nested four-step ablation across 64 external SARS-CoV-2 patients (1,600 top-25 and 3,200 top-50 slots).") %>%
+  kable_styling(bootstrap_options = c("striped", "hover"), full_width = FALSE)
+
+# Exact two-sided paired Wilcoxon tests across all three clone units
+run_paired_check <- function(dt, unit_name) {
+  d <- dt[grepl("ext64", sets)]
+  w_fw_vs_const <- wilcox.test(d[["fw_D@25"]], d[["fw_Cconst@25"]], paired = TRUE, exact = FALSE)
+  w_fw_vs_ab    <- wilcox.test(d[["fw_D@25"]], d[["A_abundance@25"]], paired = TRUE, exact = FALSE)
+  w_l_vs_const  <- wilcox.test(d[["L_D@25"]],  d[["L_Cconst@25"]],  paired = TRUE, exact = FALSE)
+  w_l_vs_ab     <- wilcox.test(d[["L_D@25"]],  d[["A_abundance@25"]], paired = TRUE, exact = FALSE)
+  data.table(
+    Clone_Unit = unit_name,
+    FW_D = sum(d[["fw_D@25"]]),
+    FW_Cconst = sum(d[["fw_Cconst@25"]]),
+    FW_vs_Const_P = w_fw_vs_const$p.value,
+    Learned_D = sum(d[["L_D@25"]]),
+    Learned_Cconst = sum(d[["L_Cconst@25"]]),
+    Learned_vs_Const_P = w_l_vs_const$p.value,
+    Learned_vs_Abund_P = w_l_vs_ab$p.value
+  )
+}
+
+unit_sens <- rbindlist(list(
+  run_paired_check(hits_sub,   "V-subfamily (primary)"),
+  run_paired_check(hits_omer,  "Omer germline V-sets"),
+  run_paired_check(hits_exact, "Exact nt+V+J keys")
+))
+
+kable(unit_sens, digits = 5, caption = "Donor-specific Omega(R) gain over constant median-Omega control across all three clone-unit definitions (64 external SARS-CoV-2 patients).") %>%
+  kable_styling(bootstrap_options = c("striped", "hover"), full_width = FALSE)
+
+# 4,000-draw cluster bootstrap 95% CI on external fixed-weight yield@25
+set.seed(2026)
+boot_y25 <- function(vec, B = 4000L) {
+  n <- length(vec)
+  vals <- replicate(B, 100 * sum(sample(vec, n, replace = TRUE)) / (25 * n))
+  quantile(vals, c(0.025, 0.975))
+}
+
+plot_mods <- c("A_abundance", "fw_B", "fw_C", "fw_Cconst", "fw_D", "L_D")
+plot_lbls <- c("A: Abundance", "B: Curvature", "C: Conv (no Om)", "C_const: Fixed Om", "D: Fixed-wt Om(R)", "D: Learned Om(R)")
+boot_dt <- rbindlist(lapply(seq_along(plot_mods), function(i) {
+  v <- ext64[[paste0(plot_mods[i], "@25")]]
+  ci <- boot_y25(v)
+  data.table(
+    Model = factor(plot_lbls[i], levels = plot_lbls),
+    Hits = sum(v),
+    Yield = 100 * sum(v) / (25 * nrow(ext64)),
+    CI_lo = ci[1],
+    CI_hi = ci[2]
+  )
+}))
+
+ggplot(boot_dt, aes(x = Model, y = Yield, fill = Model)) +
+  geom_col(width = 0.65, show.legend = FALSE) +
+  geom_errorbar(aes(ymin = CI_lo, ymax = CI_hi), width = 0.2) +
+  geom_text(aes(label = sprintf("%d hits\n(%.1f%%)", Hits, Yield)), vjust = -0.35, size = 3.2) +
+  ylim(0, 16) +
+  labs(
+    title = "Nested ablation across 64 external SARS-CoV-2 patients (4,000-draw bootstrap 95% CI)",
+    x = NULL,
+    y = "Top-25 responder yield (%)"
+  ) +
+  theme_walk +
+  theme(axis.text.x = element_text(angle = 20, hjust = 1))
+```
+
+**What do we see?**
+
+- Fixed-weight DecrowdTCR (Model D) recovers **195 top-25 hits ($12.19\%$)** vs.\ **122** for raw abundance ($+73$ hits) and **177** for the constant-$\bar{\Omega}$ control ($+18$ hits, two-sided paired Wilcoxon $P = 0.00414$).
+- Leave-candidate-out $\Omega_{-i}(R)$ recovers **196** hits, ruling out candidate self-inclusion artifacts.
+- Under both Omer germline V-sets and exact nucleotide + V + J keys, **both** the fixed-weight rule and the learned score gain significantly from donor-specific $\Omega(R)$ over constant $\bar{\Omega}$ ($P < 0.05$).
+
+```{r save-step02}
+saveRDS(list(abl_tbl = abl_tbl, unit_sens = unit_sens, boot_dt = boot_dt),
+        file.path(DERIVED_DIR, "step02_ablation_tests.rds"))
+
+stopifnot(sum(ext64[["A_abundance@25"]]) == 122L)
+stopifnot(sum(ext64[["fw_Cconst@25"]]) == 177L)
+stopifnot(sum(ext64[["fw_D@25"]]) == 195L)
+stopifnot(sum(ext64[["L_D@25"]]) == 183L)
+cat("Stage 02 saved to derived/step02_ablation_tests.rds and all integer-hit assertions PASSED.\n")
+```

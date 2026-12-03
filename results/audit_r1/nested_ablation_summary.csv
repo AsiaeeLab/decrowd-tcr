@@ -1,0 +1,73 @@
+set,description,n_donors,model,hits@25,yield@25_pct,hits@50,yield@50_pct,mira_hits@25,mira_hits@50
+yf15,15 YF development donors (3 twin families + 9 DeWitt),15,A_abundance,52.0,13.866666666666667,121.0,16.133333333333333,,
+yf15,15 YF development donors (3 twin families + 9 DeWitt),15,A_refstd,56.0,14.933333333333334,139.0,18.533333333333335,,
+yf15,15 YF development donors (3 twin families + 9 DeWitt),15,L_B,62.0,16.533333333333335,143.0,19.066666666666666,,
+yf15,15 YF development donors (3 twin families + 9 DeWitt),15,L_Bflex,70.0,18.666666666666668,139.0,18.533333333333335,,
+yf15,15 YF development donors (3 twin families + 9 DeWitt),15,L_C,108.0,28.8,203.0,27.066666666666666,,
+yf15,15 YF development donors (3 twin families + 9 DeWitt),15,L_Cconst,107.0,28.533333333333335,205.0,27.333333333333332,,
+yf15,15 YF development donors (3 twin families + 9 DeWitt),15,L_D,114.0,30.4,214.0,28.533333333333335,,
+yf15,15 YF development donors (3 twin families + 9 DeWitt),15,L_D_LOO,114.0,30.4,215.0,28.666666666666668,,
+yf15,15 YF development donors (3 twin families + 9 DeWitt),15,L_D_LNO,114.0,30.4,214.0,28.533333333333335,,
+yf15,15 YF development donors (3 twin families + 9 DeWitt),15,L_NoCeil_published,67.0,17.866666666666667,162.0,21.6,,
+yf15,15 YF development donors (3 twin families + 9 DeWitt),15,fw_B,57.0,15.2,131.0,17.466666666666665,,
+yf15,15 YF development donors (3 twin families + 9 DeWitt),15,fw_C,79.0,21.066666666666666,190.0,25.333333333333332,,
+yf15,15 YF development donors (3 twin families + 9 DeWitt),15,fw_Cconst,120.0,32.0,229.0,30.533333333333335,,
+yf15,15 YF development donors (3 twin families + 9 DeWitt),15,fw_D,108.0,28.8,228.0,30.4,,
+yf15,15 YF development donors (3 twin families + 9 DeWitt),15,fw_D_LOO,108.0,28.8,226.0,30.133333333333333,,
+yf15,15 YF development donors (3 twin families + 9 DeWitt),15,fw_D_LNO,108.0,28.8,226.0,30.133333333333333,,
+yf15,15 YF development donors (3 twin families + 9 DeWitt),15,L_Cshuf,111.95000000000002,29.85333333333334,208.85,27.846666666666668,,
+yf15,15 YF development donors (3 twin families + 9 DeWitt),15,fw_D_shuf,106.65000000000002,28.440000000000005,215.05,28.673333333333332,,
+ext64,64 external COVID-19 (published),64,A_abundance,122.0,7.625,282.0,8.8125,7.0,14.0
+ext64,64 external COVID-19 (published),64,A_refstd,134.0,8.375,290.0,9.0625,8.0,12.0
+ext64,64 external COVID-19 (published),64,L_B,142.0,8.875,300.0,9.375,10.0,18.0
+ext64,64 external COVID-19 (published),64,L_Bflex,161.0,10.0625,310.0,9.6875,9.0,17.0
+ext64,64 external COVID-19 (published),64,L_C,179.0,11.1875,327.0,10.21875,28.0,35.0
+ext64,64 external COVID-19 (published),64,L_Cconst,178.0,11.125,324.0,10.125,27.0,38.0
+ext64,64 external COVID-19 (published),64,L_D,183.0,11.4375,343.0,10.71875,28.0,43.0
+ext64,64 external COVID-19 (published),64,L_D_LOO,183.0,11.4375,342.0,10.6875,28.0,43.0
+ext64,64 external COVID-19 (published),64,L_D_LNO,183.0,11.4375,341.0,10.65625,28.0,43.0
+ext64,64 external COVID-19 (published),64,L_NoCeil_published,145.0,9.0625,306.0,9.5625,13.0,18.0
+ext64,64 external COVID-19 (published),64,fw_B,169.0,10.5625,353.0,11.03125,15.0,22.0
+ext64,64 external COVID-19 (published),64,fw_C,150.0,9.375,301.0,9.40625,19.0,31.0
+ext64,64 external COVID-19 (published),64,fw_Cconst,177.0,11.0625,318.0,9.9375,41.0,67.0
+ext64,64 external COVID-19 (published),64,fw_D,195.0,12.1875,350.0,10.9375,41.0,70.0
+ext64,64 external COVID-19 (published),64,fw_D_LOO,196.0,12.25,348.0,10.875,41.0,71.0
+ext64,64 external COVID-19 (published),64,fw_D_LNO,196.0,12.25,348.0,10.875,41.0,71.0
+ext64,64 external COVID-19 (published),64,L_Cshuf,190.29999999999998,11.89375,354.8,11.0875,32.8,51.39999999999999
+ext64,64 external COVID-19 (published),64,fw_D_shuf,179.25,11.203125,314.65,9.8328125,41.349999999999994,71.89999999999999
+ext66,66 external COVID-19 (all Jaccard-passing pairs),66,A_abundance,122.0,7.393939393939394,282.0,8.545454545454545,7.0,14.0
+ext66,66 external COVID-19 (all Jaccard-passing pairs),66,A_refstd,134.0,8.121212121212121,290.0,8.787878787878787,8.0,12.0
+ext66,66 external COVID-19 (all Jaccard-passing pairs),66,L_B,142.0,8.606060606060606,300.0,9.090909090909092,10.0,18.0
+ext66,66 external COVID-19 (all Jaccard-passing pairs),66,L_Bflex,161.0,9.757575757575758,310.0,9.393939393939394,9.0,17.0
+ext66,66 external COVID-19 (all Jaccard-passing pairs),66,L_C,179.0,10.848484848484848,327.0,9.909090909090908,29.0,37.0
+ext66,66 external COVID-19 (all Jaccard-passing pairs),66,L_Cconst,178.0,10.787878787878787,324.0,9.818181818181818,28.0,40.0
+ext66,66 external COVID-19 (all Jaccard-passing pairs),66,L_D,183.0,11.090909090909092,343.0,10.393939393939394,30.0,45.0
+ext66,66 external COVID-19 (all Jaccard-passing pairs),66,L_D_LOO,183.0,11.090909090909092,342.0,10.363636363636363,30.0,45.0
+ext66,66 external COVID-19 (all Jaccard-passing pairs),66,L_D_LNO,183.0,11.090909090909092,341.0,10.333333333333334,30.0,45.0
+ext66,66 external COVID-19 (all Jaccard-passing pairs),66,L_NoCeil_published,145.0,8.787878787878787,306.0,9.272727272727273,13.0,20.0
+ext66,66 external COVID-19 (all Jaccard-passing pairs),66,fw_B,169.0,10.242424242424242,353.0,10.696969696969697,15.0,22.0
+ext66,66 external COVID-19 (all Jaccard-passing pairs),66,fw_C,150.0,9.090909090909092,301.0,9.121212121212121,21.0,34.0
+ext66,66 external COVID-19 (all Jaccard-passing pairs),66,fw_Cconst,177.0,10.727272727272727,318.0,9.636363636363637,46.0,74.0
+ext66,66 external COVID-19 (all Jaccard-passing pairs),66,fw_D,195.0,11.818181818181818,350.0,10.606060606060606,48.0,77.0
+ext66,66 external COVID-19 (all Jaccard-passing pairs),66,fw_D_LOO,196.0,11.878787878787879,348.0,10.545454545454545,48.0,78.0
+ext66,66 external COVID-19 (all Jaccard-passing pairs),66,fw_D_LNO,196.0,11.878787878787879,348.0,10.545454545454545,48.0,78.0
+ext66,66 external COVID-19 (all Jaccard-passing pairs),66,L_Cshuf,190.29999999999998,11.533333333333333,354.8,10.751515151515152,34.599999999999994,53.449999999999996
+ext66,66 external COVID-19 (all Jaccard-passing pairs),66,fw_D_shuf,179.25000000000003,10.863636363636365,314.65000000000003,9.534848484848485,46.449999999999996,78.5
+pub79,79 donors (15 YF CV + 64 external),79,A_abundance,174.0,8.810126582278482,403.0,10.20253164556962,,
+pub79,79 donors (15 YF CV + 64 external),79,A_refstd,190.0,9.620253164556962,429.0,10.860759493670885,,
+pub79,79 donors (15 YF CV + 64 external),79,L_B,204.0,10.329113924050633,443.0,11.215189873417721,,
+pub79,79 donors (15 YF CV + 64 external),79,L_Bflex,231.0,11.69620253164557,449.0,11.367088607594937,,
+pub79,79 donors (15 YF CV + 64 external),79,L_C,287.0,14.531645569620252,530.0,13.417721518987342,,
+pub79,79 donors (15 YF CV + 64 external),79,L_Cconst,285.0,14.430379746835444,529.0,13.39240506329114,,
+pub79,79 donors (15 YF CV + 64 external),79,L_D,297.0,15.037974683544304,557.0,14.10126582278481,,
+pub79,79 donors (15 YF CV + 64 external),79,L_D_LOO,297.0,15.037974683544304,557.0,14.10126582278481,,
+pub79,79 donors (15 YF CV + 64 external),79,L_D_LNO,297.0,15.037974683544304,555.0,14.050632911392405,,
+pub79,79 donors (15 YF CV + 64 external),79,L_NoCeil_published,212.0,10.734177215189874,468.0,11.848101265822784,,
+pub79,79 donors (15 YF CV + 64 external),79,fw_B,226.0,11.443037974683545,484.0,12.253164556962025,,
+pub79,79 donors (15 YF CV + 64 external),79,fw_C,229.0,11.594936708860759,491.0,12.430379746835444,,
+pub79,79 donors (15 YF CV + 64 external),79,fw_Cconst,297.0,15.037974683544304,547.0,13.848101265822784,,
+pub79,79 donors (15 YF CV + 64 external),79,fw_D,303.0,15.341772151898734,578.0,14.632911392405063,,
+pub79,79 donors (15 YF CV + 64 external),79,fw_D_LOO,304.0,15.39240506329114,574.0,14.531645569620252,,
+pub79,79 donors (15 YF CV + 64 external),79,fw_D_LNO,304.0,15.39240506329114,574.0,14.531645569620252,,
+pub79,79 donors (15 YF CV + 64 external),79,L_Cshuf,302.25,15.30379746835443,563.65,14.269620253164558,,
+pub79,79 donors (15 YF CV + 64 external),79,fw_D_shuf,285.90000000000003,14.47594936708861,529.6999999999999,13.41012658227848,,

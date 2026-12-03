@@ -1,0 +1,9 @@
+cohort,donor,log10_U0,log10_U15,delta_log10_U,wave_mass_Delta,wave_herfindahl_HW,ineq_ratio_LHS_over_RHS,predicted_dilution,observed_dilution,sign_match
+Pogorelyy_YF,P1,-4.4587,-4.3342,0.1245,0.0504,0.00326,2.303,False,False,True
+Pogorelyy_YF,P2,-4.3408,-4.3514,-0.0106,0.0463,0.00396,1.966,False,True,False
+Pogorelyy_YF,Q1,-1.9797,-2.9955,-1.0158,0.025,0.01538,0.018,True,True,True
+Pogorelyy_YF,Q2,-2.7975,-2.8398,-0.0423,0.0713,0.0507,1.094,False,True,False
+Pogorelyy_YF,S1,-3.8823,-4.2107,-0.3284,0.0488,0.00807,1.465,False,True,False
+Pogorelyy_YF,S2,-4.2923,-4.2292,0.0631,0.0599,0.00415,2.367,False,False,True
+Minervina_COVID,COVID_M,-2.1475,-2.2154,-0.0679,0.0367,0.00965,0.024,True,True,True
+Minervina_COVID,COVID_W,-2.6674,-2.4857,0.1817,0.0132,0.00733,0.022,True,False,False

@@ -1,0 +1,332 @@
+---
+title: "01. Lifespan Memory Crowding and CMV Construct Validation (Pure-R Walkthrough)"
+author: "Amir Asiaee, Polina Bombina, and Kevin R. Coombes"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    toc_depth: 3
+    number_sections: true
+    theme: flatly
+    code_folding: show
+    df_print: paged
+    self_contained: true
+---
+
+```{r setup, include=FALSE}
+Sys.setenv(OMP_NUM_THREADS = "1", MKL_NUM_THREADS = "1", OPENBLAS_NUM_THREADS = "1")
+knitr::opts_chunk$set(
+  echo = TRUE,
+  warning = FALSE,
+  message = FALSE,
+  fig.width = 9,
+  fig.height = 4.8,
+  dpi = 150
+)
+
+library(data.table)
+library(ggplot2)
+library(sandwich)
+library(lmtest)
+library(patchwork)
+library(knitr)
+library(kableExtra)
+library(scales)
+
+RESULTS_DIR <- Sys.getenv("RESULTS_DIR", unset = "../results")
+DERIVED_DIR <- file.path(".", "derived")
+dir.create(DERIVED_DIR, showWarnings = FALSE, recursive = TRUE)
+
+theme_walk <- theme_minimal(base_size = 12) +
+  theme(
+    plot.title = element_text(face = "bold", size = 12.5),
+    axis.title = element_text(size = 11),
+    panel.grid.minor = element_blank(),
+    legend.position = "bottom"
+  )
+```
+
+# Biological Motivation and Mathematical Formulation
+
+## Everyday-English Biology
+
+Every human T cell expresses a surface T-cell receptor (TCR) whose $\beta$-chain (\textit{TRB}) sequence acts as a molecular barcode for that cell's lineage. All T cells descending from a single progenitor share the same barcode and form one **clonotype**. When a patient is vaccinated or infected, newly recruited antigen-specific T cells expand over 10 to 18 days from rare naive precursors. In a controlled study with a pre-exposure baseline draw, comparing day-14 counts against day-0 counts immediately reveals those expanding clones.
+
+In routine clinical care, however, we usually have only **one post-exposure blood draw or biopsy**. In that single snapshot, newly expanding clones must compete for the top abundance ranks against lifelong memory T cells accumulated over decades of chronic latent infections---especially cytomegalovirus (CMV) and Epstein--Barr virus (EBV). If those stationary memory clones crowd the top 10--50 ranks of adult blood, then naive ranking by clone abundance will surface old chronic memory clones instead of the acute responders we actually want.
+
+## Biology-Grounded Mathematical Definition of $\Omega(R)$
+
+Public TCR repositories inconsistently retain or discard singleton rearrangements (clonotypes observed with count $c_i = 1$). To measure upper-tail clonal crowding identically across genomic DNA (gDNA ImmunoSEQ) and unique molecular identifier (UMI) RNA libraries, we define **dominant-clone concentration** $\Omega(R)$ exclusively on reliably observed non-singleton clonotypes ($c_i \ge 2$) after merging duplicated V-gene segments that short sequencing reads cannot tell apart (canonicalization):
+
+1. Sort the $M_{c \ge 2}$ non-singleton clonotypes remaining after canonicalization in repertoire $R$ in descending order of molecule count: $c_{(1)} \ge c_{(2)} \ge \dots \ge c_{(M_{c \ge 2})}$.
+2. Restrict to the top $K_{\mathrm{core}} = 1{,}000$ clones (for bulk blood; $250$ for single-cell tumor-infiltrating lymphocyte [TIL] biopsies) and compute the core molecule denominator $D_{\mathrm{core}} = \sum_{r=1}^{\min(K_{\mathrm{core}}, M_{c \ge 2})} c_{(r)}$.
+3. Define each top clone's normalized core share $\tilde{f}_{(r)} = c_{(r)} / D_{\mathrm{core}}$ (the fraction of the top-1,000 T-cell pool occupied by the $r$-th largest clone; summing the first 25 gives the top-25 core clonal share $\sum_{r=1}^{25} \tilde{f}_{(r)}$) and take the base-10 logarithm of the Simpson/Herfindahl sum of squares:
+
+$$\Omega(R) = \log_{10}\!\left(\max\!\left\{\sum_{r=1}^{\min(K_{\mathrm{core}},\, M_{c\ge 2})} \tilde{f}_{(r)}^2,\; 10^{-6}\right\}\right).$$
+
+**Why this functional form?**
+
+- **Scale invariance to singletons:** Adding or stripping any number of $c_i = 1$ rows leaves $c_{(1)}, \dots, c_{(1000)}$ and $\Omega(R)$ numerically unchanged.
+- **Direct biological interpretation:** $10^{-\Omega(R)}$ is the effective number of equally sized clones in the top-1,000 pool. An uncrowded child repertoire has $\Omega(R) \approx -2.5$ to $-2.8$ ($\sim 300\text{--}600$ effective clones), whereas a CMV-inflated adult repertoire reaches $\Omega(R) \approx -1.5$ ($\sim 32$ effective clones).
+- **Additive log scale:** Because $\Omega(R)$ is on a $\log_{10}$ scale, a regression shift of $+0.51$ log$_{10}$ units corresponds directly to a $10^{0.51} \approx 3.2$-fold increase in unlogged concentration.
+
+Below we implement $\Omega(R)$ directly in R and verify its singleton-invariance property on a synthetic clone-count vector before inspecting the real human cohorts.
+
+```{r omega-pure-r}
+compute_omega_r <- function(counts, k_core = 1000L) {
+  c_ge2 <- sort(counts[counts >= 2], decreasing = TRUE)
+  if (length(c_ge2) == 0L) return(NA_real_)
+  k <- min(as.integer(k_core), length(c_ge2))
+  top_c <- c_ge2[seq_len(k)]
+  f_tilde <- top_c / sum(top_c)
+  log10(max(sum(f_tilde^2), 1e-6))
+}
+
+# Verify exact invariance when 50,000 singleton reads are added or removed
+set.seed(42)
+demo_counts <- c(5000, 3200, 1800, rpois(1500, lambda = 12) + 2)
+omega_clean <- compute_omega_r(demo_counts)
+omega_with_singletons <- compute_omega_r(c(demo_counts, rep(1L, 50000L)))
+stopifnot(abs(omega_clean - omega_with_singletons) < 1e-12)
+
+cat(sprintf("Synthetic repertoire Omega(R) = %.6f | Effective top clones 10^(-Omega) = %.1f\n",
+            omega_clean, 10^(-omega_clean)))
+cat(sprintf("Difference after adding 50,000 singletons: %.2e (exact invariance)\n",
+            abs(omega_clean - omega_with_singletons)))
+```
+
+---
+
+# Exploratory Audit of the Lifespan Atlas ($n = 560$ Repertoires)
+
+**Rationale:** Before fitting any age regression, we inspect the raw schema, dimensions, missingness, duplicate subject IDs, and per-cohort age coverage of the four healthy blood cohorts assembled from the AIRR Data Commons (Rawat, Karakus, Mitchell, and Emerson).
+
+```{r load-atlas}
+atlas <- fread(file.path(RESULTS_DIR, "phase1_full", "lifespan_bystander_atlas.csv"))
+cat("Dimensions:", nrow(atlas), "repertoires x", ncol(atlas), "columns\n")
+cat("Unique donors:", uniqueN(atlas$subject_id), "\n")
+cat("Age range (years):", sprintf("%.2f to %.2f", min(atlas$age), max(atlas$age)), "\n")
+cat("Missing values per column:\n")
+print(colSums(is.na(atlas)))
+
+kable(head(atlas, 8), digits = 4, caption = "First 8 rows of the 560-repertoire healthy lifespan atlas.") %>%
+  kable_styling(bootstrap_options = c("striped", "condensed"), full_width = FALSE)
+```
+
+Let us summarize each contributing cohort's sample size, unique donor count, age range, and median $\Omega(R)$ to see how age support is distributed across studies.
+
+```{r cohort-summary}
+cohort_tbl <- atlas[, .(
+  repertoires = .N,
+  unique_donors = uniqueN(subject_id),
+  age_min = min(age),
+  age_median = median(age),
+  age_max = max(age),
+  median_omega = median(omega_ceiling),
+  iqr_omega = IQR(omega_ceiling),
+  median_apex25_pct = 100 * median(apex25_share)
+), by = cohort][order(age_median)]
+
+kable(cohort_tbl, digits = 3, caption = "Cohort composition and dominant-clone concentration across the four healthy blood cohorts.") %>%
+  kable_styling(bootstrap_options = c("striped", "hover"), full_width = FALSE)
+```
+
+**What do we see?**
+
+- The 560 repertoires come from **485 unique donors** because Mitchell includes longitudinal control draws ($100$ repertoires from $25$ donors). Naive row-level standard errors would therefore understate uncertainty by treating repeated draws from the same donor as independent.
+- Age coverage is complementary across cohorts: Karakus and Mitchell anchor early childhood through adolescence ($0.7\text{--}19.8$ years), Rawat spans children through older adults ($2.7\text{--}67.6$ years), and Emerson supplies $13$ of the $15$ repertoires in the oldest $60\text{--}74$-year bracket ($86.7\%$).
+
+**Decision point:** We evaluate the lifespan trend in three complementary ways: (1) one baseline draw per unique donor ($n = 485$, Spearman correlation), (2) a cohort-fixed-effects linear regression across all $560$ repertoires with **donor-clustered (`HC1`) standard errors**, and (3) within the single age-stratified Emerson cohort alone ($n = 125$) to confirm the trend is not a cross-study batch artifact. Cohort fixed effects absorb study-level assay and platform shifts, while donor-clustered (`HC1`) sandwich standard errors account for repeated longitudinal draws within Mitchell donors (later single-draw models use leverage-adjusted `HC3` standard errors).
+
+```{r lifespan-stats-and-plot}
+# 1. One earliest draw per unique donor (n = 485)
+atlas_uniq <- atlas[order(subject_id, age)][, .SD[1], by = subject_id]
+sp_uniq <- cor.test(atlas_uniq$age, atlas_uniq$omega_ceiling, method = "spearman")
+
+# 2. Cohort-fixed-effects OLS with donor-clustered standard errors (n = 560)
+fit_fe <- lm(omega_ceiling ~ age + factor(cohort), data = atlas)
+vcov_cl <- sandwich::vcovCL(fit_fe, cluster = ~ subject_id, type = "HC1")
+ct_fe <- lmtest::coeftest(fit_fe, vcov. = vcov_cl)
+
+# 3. Emerson-only Spearman correlation (n = 125)
+em_sub <- atlas[cohort == "emerson_2017"]
+sp_em <- cor.test(em_sub$age, em_sub$omega_ceiling, method = "spearman")
+
+# 4. Age brackets matching Supplementary Table 1
+atlas[, age_bracket := cut(
+  age,
+  breaks = c(-Inf, 10, 20, 30, 45, 60, Inf),
+  labels = c("<=10", "(10,20]", "(20,30]", "(30,45]", "(45,60]", "(60,74]"),
+  right = TRUE
+)]
+br_tbl <- atlas[, .(
+  n = .N,
+  median_omega = median(omega_ceiling),
+  iqr_omega = IQR(omega_ceiling),
+  median_apex25_pct = 100 * median(apex25_share)
+), by = age_bracket]
+
+cat(sprintf("Unique-donor Spearman (n=%d): r = %.3f, P = %.2e\n", nrow(atlas_uniq), sp_uniq$estimate, sp_uniq$p.value))
+cat(sprintf("Cohort-FE donor-clustered age slope (n=%d): +%.4f log10/yr (SE = %.4f, P = %.2e)\n",
+            nrow(atlas), ct_fe["age", 1], ct_fe["age", 2], ct_fe["age", 4]))
+cat(sprintf("Emerson-only Spearman (n=%d): r = %.3f, P = %.2e\n", nrow(em_sub), sp_em$estimate, sp_em$p.value))
+
+kable(br_tbl, digits = 3, caption = "Dominant-clone concentration and top-25 core share across age brackets.") %>%
+  kable_styling(bootstrap_options = c("striped", "condensed"), full_width = FALSE)
+
+# Plot lifespan trend
+p_atlas <- ggplot(atlas, aes(x = age, y = omega_ceiling, color = cohort)) +
+  geom_point(alpha = 0.55, size = 1.9) +
+  geom_smooth(aes(group = 1), method = "loess", color = "#102A43", fill = "#BCCCDC", linewidth = 1.1) +
+  labs(
+    title = "Dominant-clone concentration rises across the human lifespan (n = 560 repertoires)",
+    x = "Donor age (years)",
+    y = expression("Dominant-clone concentration " * Omega(R) * " (log"[10] * ")"),
+    color = "Cohort"
+  ) +
+  theme_walk
+
+p_apex <- ggplot(br_tbl, aes(x = age_bracket, y = median_apex25_pct, group = 1)) +
+  geom_col(fill = "#334E68", width = 0.65) +
+  geom_text(aes(label = sprintf("%.1f%%", median_apex25_pct)), vjust = -0.4, size = 3.5) +
+  ylim(0, 62) +
+  labs(
+    title = "Top-25 core clonal share more than doubles with age",
+    x = "Age bracket (years)",
+    y = "Median top-25 core clonal share (%)"
+  ) +
+  theme_walk
+
+p_atlas + p_apex + plot_annotation(tag_levels = "A", tag_suffix = ".")
+```
+
+**What do we see?**
+
+- Across all 485 unique donors, $\Omega(R)$ correlates positively with age ($r = 0.358$, $P = 4.13 \times 10^{-16}$). The donor-clustered cohort-fixed-effects slope is $+0.0107\,\log_{10}\text{ units yr}^{-1}$ ($P < 10^{-7}$), and Emerson alone shows the same positive gradient ($r = 0.299$, $P = 7.07 \times 10^{-4}$).
+- Median top-25 core clonal share climbs from **$22.2\%$** in children ($\le 10$ years) to **$36.2\%$** in young adults ($20\text{--}30$ years) and **$52.8\%$** in adults over 60.
+
+---
+
+# Multi-Year Within-Donor Stability (Karakus Serial Arm)
+
+**Rationale:** If $\Omega(R)$ reflects a persistent immunological memory ceiling rather than transient sampling noise, then a donor's relative rank in $\Omega(R)$ should remain stable over years of healthy follow-up.
+
+```{r longitudinal-stability}
+stab <- fread(file.path(RESULTS_DIR, "phase1_full", "healthy_longitudinal_ceiling_stability.csv"))
+sp_stab <- cor.test(stab$omega_first, stab$omega_last, method = "spearman")
+med_abs_diff <- median(abs(stab$omega_last - stab$omega_first))
+med_interval <- median(stab$delta_years)
+
+cat(sprintf("Karakus serial controls (n = %d donors): Spearman r = %.3f (P = %.2e)\n",
+            nrow(stab), sp_stab$estimate, sp_stab$p.value))
+cat(sprintf("Median follow-up interval: %.2f years | Median |Delta Omega|: %.3f log10 units\n",
+            med_interval, med_abs_diff))
+
+ggplot(stab, aes(x = omega_first, y = omega_last)) +
+  geom_abline(slope = 1, intercept = 0, linetype = "dashed", color = "gray50") +
+  geom_point(size = 3, color = "#1D4E89") +
+  labs(
+    title = "First-to-last donor ordering of dominant-clone concentration persists over multi-year follow-up",
+    x = expression("First draw " * Omega(R)),
+    y = expression("Last draw " * Omega(R))
+  ) +
+  theme_walk
+```
+
+---
+
+# Direct Construct Validation: CMV Serostatus in Emerson ($n = 125$)
+
+**Rationale:** Chronological age is only a proxy for lifelong pathogen exposure. To test directly whether $\Omega(R)$ tracks chronic viral memory inflation *beyond* age, sex, and sequencing depth, we fit multivariable ordinary least squares (OLS) models with **HC3 heteroskedasticity-consistent standard errors** in the 125 Emerson healthy donors who have experimentally measured CMV serostatus ($59$ CMV-positive vs.\ $66$ CMV-negative):
+
+$$\Omega(R_i) = \beta_0 + \beta_{\mathrm{CMV}} \cdot \mathbb{I}(\mathrm{CMV}_i = +) + \beta_{\mathrm{age}} \cdot \mathrm{Age}_i + \beta_{\mathrm{male}} \cdot \mathrm{Male}_i + \beta_{\mathrm{depth}} \cdot \log_{10}(\mathrm{Templates}_i) + \varepsilon_i,$$
+
+where $\mathrm{Templates}_i$ is total productive gDNA molecules (sequencing depth) for donor $i$. We fit this model both with and without CMV serostatus to test how much of the adult age gradient is explained by CMV inflation, and we repeat the fit across all four clonotype grouping definitions, ranging from coarsest (amino-acid-only) to strictest (exact nucleotide + V + J), with V-subfamily grouping and the published Omer et al. germline V-gene ambiguity sets in between.
+
+```{r cmv-construct-validation}
+cmv <- fread(file.path(RESULTS_DIR, "audit_r1", "cmv_construct_per_donor.csv"))
+cat("Emerson CMV cohort:", nrow(cmv), "donors |",
+    sum(cmv$cmv_pos == 1), "CMV+ vs.", sum(cmv$cmv_pos == 0), "CMV-\n")
+
+# Primary model: age + sex + log10(templates) WITHOUT CMV
+fit_no_cmv <- lm(omega_subfamily ~ age + male + log10_templates, data = cmv)
+ct_no_cmv <- lmtest::coeftest(fit_no_cmv, vcov. = sandwich::vcovHC(fit_no_cmv, type = "HC3"))
+
+# Full model: WITH CMV serostatus
+fit_cmv <- lm(omega_subfamily ~ cmv_pos + age + male + log10_templates, data = cmv)
+ct_cmv <- lmtest::coeftest(fit_cmv, vcov. = sandwich::vcovHC(fit_cmv, type = "HC3"))
+
+# Sensitivity across all 4 clonotype definitions
+unit_cols <- c(
+  "V-subfamily (primary)" = "omega_subfamily",
+  "Omer V-sets"           = "omega_omer_nt_v_j",
+  "Exact nt+V+J"          = "omega_exact_nt_v_j",
+  "Amino-acid only"       = "omega_aa_only"
+)
+cmv_sens <- rbindlist(lapply(names(unit_cols), function(lbl) {
+  col <- unit_cols[[lbl]]
+  f <- lm(as.formula(paste(col, "~ cmv_pos + age + male + log10_templates")), data = cmv)
+  ct <- lmtest::coeftest(f, vcov. = sandwich::vcovHC(f, type = "HC3"))
+  data.table(
+    Clone_Unit = lbl,
+    CMV_Beta_log10 = ct["cmv_pos", 1],
+    Fold_Increase = 10^(ct["cmv_pos", 1]),
+    SE_HC3 = ct["cmv_pos", 2],
+    P_value = ct["cmv_pos", 4],
+    Age_Slope = ct["age", 1],
+    Depth_Beta = ct["log10_templates", 1],
+    Depth_P = ct["log10_templates", 4]
+  )
+}))
+
+cat(sprintf("Age slope BEFORE CMV adjustment: +%.4f log10/yr\n", ct_no_cmv["age", 1]))
+cat(sprintf("Age slope AFTER  CMV adjustment: +%.4f log10/yr (halved!)\n", ct_cmv["age", 1]))
+cat(sprintf("CMV+ vs CMV- medians: %.2f vs %.2f (Spearman subfamily vs exact = %.4f)\n",
+            median(cmv[cmv_pos == 1]$omega_subfamily),
+            median(cmv[cmv_pos == 0]$omega_subfamily),
+            cor(cmv$omega_subfamily, cmv$omega_exact_nt_v_j, method = "spearman")))
+
+kable(cmv_sens, digits = 4, caption = "Multivariable OLS (HC3 SE) of dominant-clone concentration on CMV serostatus across all four clone definitions.") %>%
+  kable_styling(bootstrap_options = c("striped", "hover"), full_width = FALSE)
+
+# Plot CMV separation across age
+cmv[, cmv_label := ifelse(cmv_pos == 1, "CMV-positive (n = 59)", "CMV-negative (n = 66)")]
+ggplot(cmv, aes(x = age, y = omega_subfamily, color = cmv_label)) +
+  geom_point(size = 2.4, alpha = 0.8) +
+  geom_smooth(method = "lm", se = TRUE, alpha = 0.15) +
+  scale_color_manual(values = c("CMV-negative (n = 66)" = "#2B6CB0", "CMV-positive (n = 59)" = "#C53030")) +
+  labs(
+    title = "CMV seropositivity lifts dominant-clone concentration by +0.512 log10 units (>3.2-fold) across adult age",
+    x = "Donor age (years)",
+    y = expression("Dominant-clone concentration " * Omega(R) * " (log"[10] * ")"),
+    color = "Serostatus"
+  ) +
+  theme_walk
+```
+
+**What do we see?**
+
+- Controlling simultaneously for age, sex, and sequencing depth, CMV seropositivity is associated with **$+0.512$ log$_{10}$ units** higher $\Omega(R)$ (a **$3.25$-fold** increase in unlogged concentration, $P = 4.99 \times 10^{-14}$).
+- The CMV shift is invariant across all four clone-grouping definitions ($+0.510$ to $+0.513$), and sequencing depth has zero measurable effect ($P > 0.5$).
+- Adding CMV serostatus cuts the cross-sectional adult age slope nearly in half (from $+0.0114$ to $+0.0059\,\log_{10}\text{ yr}^{-1}$), demonstrating that chronic CMV memory inflation accounts for roughly half of the adult lifespan gradient alongside an independent aging component.
+
+**Decision point:** Having anchored $\Omega(R)$ directly to biological memory crowding, we save these Stage 1 summaries and proceed in Report 02 to derive why heavy upper-tail crowding creates an interior responder peak and how `DecrowdTCR` exploits $\Omega(R)$ across vaccination and COVID-19 cohorts.
+
+```{r save-step01}
+step01_out <- list(
+  atlas = atlas,
+  cmv = cmv,
+  cmv_sens = cmv_sens,
+  age_slope_fe = unname(ct_fe["age", 1]),
+  cmv_beta = unname(ct_cmv["cmv_pos", 1])
+)
+saveRDS(step01_out, file.path(DERIVED_DIR, "step01_lifespan_cmv.rds"))
+
+# Programmatic checks against manuscript headline values
+stopifnot(abs(sp_uniq$estimate - 0.358) < 0.002)
+stopifnot(abs(ct_cmv["cmv_pos", 1] - 0.512) < 0.002)
+stopifnot(abs(ct_no_cmv["age", 1] - 0.0114) < 0.0005)
+stopifnot(abs(ct_cmv["age", 1] - 0.0059) < 0.0005)
+cat("Stage 01 saved to derived/step01_lifespan_cmv.rds and all headline assertions PASSED.\n")
+```

@@ -1,0 +1,88 @@
+---
+title: "Accounting for Memory Crowding Prioritizes Antigen-Driven T-Cell Clones: Pure-R Coauthor Walkthrough"
+author: "Amir Asiaee, Polina Bombina, and Kevin R. Coombes"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    toc_depth: 2
+    theme: flatly
+    self_contained: true
+---
+
+```{r setup, include=FALSE}
+Sys.setenv(OMP_NUM_THREADS = "1", MKL_NUM_THREADS = "1", OPENBLAS_NUM_THREADS = "1")
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE)
+library(knitr)
+library(kableExtra)
+```
+
+# Overview for Coauthors
+
+This folder (`walkthrough-r/`) provides a **pure-R, step-by-step coauthor walkthrough** of the manuscript:
+
+> **Accounting for memory crowding prioritizes antigen-driven T-cell clones from single repertoire snapshots**  
+> Amir Asiaee, Polina Bombina, and Kevin R. Coombes
+
+It is deliberately separated from the fast Python reproducibility pipeline (`../src/`, `../scripts/`, `../tests/`). Every report below runs in **native R** (`data.table`, `ggplot2`, `sandwich`, `lmtest`, `stats::optim`) with zero `reticulate` wrappers for core math or statistics, so you can read, execute, and modify every regression, paired test, bootstrap, and theoretical curve directly in R.
+
+# Two-Layer Summary of the Paper
+
+## Layer 1 — Everyday-English Biology
+
+In routine clinical settings, we typically obtain only **one blood draw or biopsy** after infection, vaccination, or diagnosis, with no pre-exposure baseline. Over a human lifetime, chronic latent viruses (especially cytomegalovirus, CMV) drive large stationary memory T-cell clones into the top 10--50 ranks of peripheral blood. Newly expanding antigen-specific T-cell clones start from rare naive precursors and land mainly at intermediate ranks (51--250). Ranking a single snapshot by raw clone size therefore favors old memory clones over newly expanding responders.
+
+## Layer 2 — Biology-Grounded Mathematical Framework
+
+We quantify each donor's upper-tail memory crowding directly from one repertoire via **dominant-clone concentration** over the top $K_{\mathrm{core}} = 1{,}000$ reliably observed non-singleton ($c_i \ge 2$) clonotypes:
+
+$$\Omega(R) = \log_{10}\!\left(\sum_{r=1}^{\min(1000,\, M_{c\ge 2})} \tilde{f}_{(r)}^2\right), \qquad \tilde{f}_{(r)} = \frac{c_{(r)}}{\sum_{k=1}^{\min(1000,\, M_{c\ge 2})} c_{(k)}},$$
+
+where $c_{(1)} \ge c_{(2)} \ge \dots \ge c_{(M_{c\ge 2})}$ are sorted molecule counts across the $M_{c\ge 2}$ non-singleton clones in repertoire $R$, and $\tilde{f}_{(r)}$ is the $r$-th largest clone's share of the top-1,000 core pool.
+
+Three exact analytical results organize the study:
+
+- **Proposition 1 (Interior responder peak):** Competing a Pareto background ($p_0(f \mid \alpha) \propto f^{-(\alpha+1)}$) against a log-normal acute responder burst (with natural-log frequency mean $\mu_1$ and variance $\sigma_1^2$) yields a concave quadratic log-odds peak on the natural-log frequency scale at $x^*(\alpha) = \mu_1 + \alpha \sigma_1^2$, which shifts downward as memory crowding increases (smaller $\alpha$).
+- **Proposition 2 (Sampling-depth barrier):** The conditional Poisson probability of detecting at least one of $M$ secondary convergent lineages (true frequencies $f_2, \dots, f_{M+1}$) in a sample of $N$ productive molecules, $P_{\mathrm{wave}}(N) = 1 - \prod_{m=2}^{M+1}(1 + N f_m)e^{-N f_m}$, collapses quadratically in shallow biopsies ($N_{50\%} = 35{,}933$ molecules for $M = 2$ symmetric lineages at $f_{\mathrm{sec}} = 3 \times 10^{-5}$).
+- **Proposition 3 (Polyclonal dilution):** An incoming responder wave of relative mass $\Delta$ and within-wave Herfindahl index $H_{\mathcal{W}}$ lowers global Simpson concentration $p_{C2}$ (the sum of squared clone frequencies) whenever $\Delta H_{\mathcal{W}} < (2 + \Delta) p_{C2}^{(0)}$.
+
+# Report Chain & Manuscript Crosswalk
+
+```{r index-table}
+nav <- data.frame(
+  Report = c(
+    "[01. Lifespan Memory Crowding & CMV Validation](01_lifespan_and_cmv_crowding.html)",
+    "[02. Proposition 1, DecrowdTCR & Nested Ablation](02_decrowdtcr_and_nested_ablation.html)",
+    "[03. Sampling Depth, Dilution & Repository Hazards](03_depth_dilution_and_repository_hazards.html)"
+  ),
+  Manuscript_Figures = c(
+    "Figure 1B, Figure S1, Tables S1 & S12",
+    "Figure 1C-D, Figure 2, Figure 3, Tables S3-S6 & S11",
+    "Figure 4, Figure 5, Tables S2 & S7-S10"
+  ),
+  Key_Pure_R_Computations = c(
+    "Pure-R Omega(R) & singleton invariance; cohort fixed-effects OLS with donor-clustered SEs; Emerson CMV robust (HC3) regressions across 4 clone definitions",
+    "Proposition 1 curves; pure-R L-BFGS-B sign-constrained L2 logit; OLGA/ALICE sequence-convergence benchmarks; 64-patient Wilcoxon tests & 4,000-draw bootstraps",
+    "Proposition 2 exact N_50% root-finding; Proposition 3 dilution & replicate-split change in Omega; ImmuneCODE longitudinal identity check & type 1 diabetes (T1D) robust OLS"
+  ),
+  Saved_Artifact = c(
+    "`derived/step01_lifespan_cmv.rds`",
+    "`derived/step02_ablation_tests.rds`",
+    "End-to-end `stopifnot()` assertions"
+  )
+)
+
+kable(nav, col.names = c("Walkthrough Report", "Manuscript Crosswalk", "Live Pure-R Computations", "Chained Output")) %>%
+  kable_styling(bootstrap_options = c("striped", "hover"), full_width = TRUE)
+```
+
+# How to Re-Knit Locally in R
+
+```r
+# From inside walkthrough-r/
+rmarkdown::render("01_lifespan_and_cmv_crowding.Rmd")
+rmarkdown::render("02_decrowdtcr_and_nested_ablation.Rmd")
+rmarkdown::render("03_depth_dilution_and_repository_hazards.Rmd")
+rmarkdown::render("00_index.Rmd")
+```

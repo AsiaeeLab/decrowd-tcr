@@ -1,0 +1,6 @@
+,abund_y25,abund_y25,noceil_y25,noceil_y25,prior_y25,prior_y25,frozen_y25,frozen_y25,lift_frozen_y25_pp,lift_frozen_y25_pp,ceiling_specific_gain_y25_pp,ceiling_specific_gain_y25_pp,fold_gain_y25,fold_gain_y25
+,count,mean,count,mean,count,mean,count,mean,count,mean,count,mean,count,mean
+omega_tertile,,,,,,,,,,,,,,
+T1_Low_Ceiling(Young-like),27,14.22,27,16.74,27,20.59,27,22.96,27,8.74,27,6.22,27,2.14
+T2_Mid_Ceiling,26,6.62,26,8.62,26,13.38,26,11.85,26,5.23,26,3.23,26,3.8
+T3_High_Ceiling(Inflated),26,5.38,26,6.62,26,11.85,26,10.0,26,4.62,26,3.38,26,4.71

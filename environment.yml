@@ -1,0 +1,14 @@
+name: bystander-ceiling
+channels:
+  - conda-forge
+  - defaults
+dependencies:
+  - python=3.10
+  - numpy>=1.21,<2.0
+  - pandas>=1.5,<2.3
+  - scipy>=1.10
+  - matplotlib>=3.7
+  - pytest>=7.4
+  - pip
+  - pip:
+      - olga==1.3.0

@@ -1,0 +1,8 @@
+cohort,rank_bin,responder_pct,bystander_pct
+ImmuneCODE_Contracting(N=7),1-10,11.43,62.86
+ImmuneCODE_Contracting(N=7),11-25,12.38,66.67
+ImmuneCODE_Contracting(N=7),26-50,16.0,66.86
+ImmuneCODE_Contracting(N=7),51-100,20.57,61.14
+ImmuneCODE_Contracting(N=7),101-250,17.43,54.67
+ImmuneCODE_Contracting(N=7),251-500,12.86,35.77
+ImmuneCODE_Contracting(N=7),501-1000,6.17,16.74

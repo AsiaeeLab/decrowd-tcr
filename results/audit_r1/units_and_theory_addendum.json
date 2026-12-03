@@ -1,0 +1,112 @@
+{
+  "lifespan": {
+    "n_repertoires": 560,
+    "n_unique_donors": 485,
+    "per_cohort_rows_unique": {
+      "emerson_2017": [
+        125,
+        125
+      ],
+      "karakus": [
+        147,
+        147
+      ],
+      "mitchell": [
+        100,
+        25
+      ],
+      "rawat_c1": [
+        188,
+        188
+      ]
+    },
+    "age_slope_cohortFE": 0.010690760192167652,
+    "age_slope_se_donor_clustered": 0.001913474347416489,
+    "age_slope_p_donor_clustered": 2.309013501797006e-08,
+    "age_slope_se_hc3_rowlevel": 0.0019178895706257228,
+    "spearman_unique_donor_rho": 0.35799353647985105,
+    "spearman_unique_donor_p": 4.1260516590968116e-16,
+    "oldest_bin_60_74_n": 15,
+    "oldest_bin_from_emerson": 13
+  },
+  "t1d": {
+    "rawat_c1": {
+      "rows": 488,
+      "unique_subjects": 488,
+      "missing_sex": 0,
+      "missing_frac_nonproductive": 0
+    },
+    "karakus": {
+      "rows": 447,
+      "unique_subjects": 447,
+      "missing_sex": 0,
+      "missing_frac_nonproductive": 0
+    },
+    "mitchell": {
+      "rows": 197,
+      "unique_subjects": 197,
+      "missing_sex": 0,
+      "missing_frac_nonproductive": 0
+    }
+  },
+  "theory": {
+    "prop1_manuscript_params": {
+      "2.6": {
+        "x_star": -4.9215,
+        "interior": true
+      },
+      "2.0": {
+        "x_star": -5.355,
+        "interior": true
+      },
+      "1.5": {
+        "x_star": -5.7162500000000005,
+        "interior": true
+      },
+      "1.15": {
+        "x_star": -5.969125,
+        "interior": true
+      }
+    },
+    "prop1_boundary_counterexample": {
+      "xmin": 0.0,
+      "mu": -2.0,
+      "sigma": 0.5,
+      "alpha": 2.0,
+      "x_star": -1.5,
+      "interior": false,
+      "posterior": "monotone decreasing on support"
+    },
+    "overlap_identity": {
+      "max_abs_error_2000_random": 3.3306690738754696e-16,
+      "counterexample": {
+        "H0": 0.8200000000000001,
+        "H1_true": 0.8347107438016528,
+        "H1_disjoint_formula": 0.6859504132231404
+      },
+      "dilution_condition": "2<f0,w> + Delta*HW < (2 + Delta)*H0"
+    },
+    "finite_count_U": {
+      "U0": 0.3333333333333333,
+      "UW": 0.3333333333333333,
+      "U_total": 0.14285714285714285,
+      "U_total_formula": 0.14285714285714285,
+      "plugin_substitution_wrong": 0.16666666666666666
+    },
+    "prop2": {
+      "N50_count2_M2": 35932.01500334844,
+      "N50_count5_M2": 119883.47564903619,
+      "p_count5_at_N50_count2": 0.00997622705790524,
+      "inflection_lambda_M2": 0.7071067811865475,
+      "joint_primary_capture_N3000": {
+        "conditional": 0.0076154618222677994,
+        "joint_with_primary_count2": 2.905304818963265e-05
+      },
+      "depth_grid_span_log10": 1.9208187539523751
+    },
+    "omega_gate": {
+      "inverse_concentration_at_-2.35": 223.872113856834,
+      "uniform_core_max_size_opening_gate": 223
+    }
+  }
+}
