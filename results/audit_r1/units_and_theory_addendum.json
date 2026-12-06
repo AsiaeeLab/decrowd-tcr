@@ -79,6 +79,8 @@
     },
     "overlap_identity": {
       "max_abs_error_2000_random": 3.3306690738754696e-16,
+      "n_attempted": 2000,
+      "n_valid": 1983,
       "counterexample": {
         "H0": 0.8200000000000001,
         "H1_true": 0.8347107438016528,

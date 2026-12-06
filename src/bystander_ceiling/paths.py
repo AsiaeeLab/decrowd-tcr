@@ -47,6 +47,8 @@ def resolve_paths(
         t1d_tsv = Path(t1d_env).expanduser().resolve()
     elif (proc_dir / "t1d_per_repertoire.tsv").exists():
         t1d_tsv = proc_dir / "t1d_per_repertoire.tsv"
+    elif (r_dir / "t1d_per_repertoire.tsv").exists():
+        t1d_tsv = r_dir / "t1d_per_repertoire.tsv"
     elif (r_dir / "results" / "t1d_per_repertoire.tsv").exists():
         t1d_tsv = r_dir / "results" / "t1d_per_repertoire.tsv"
     else:

@@ -38,7 +38,8 @@
     }
   ],
   "lambda_50pct_M2": 1.07796,
-  "N_50pct_at_3e-5": 35932.0,
+  "N_50pct_at_3e-5": 35932.015003348424,
+  "N_50pct_min_integer": 35933,
   "prop2_rows": [
     {
       "depth_N": 3000,

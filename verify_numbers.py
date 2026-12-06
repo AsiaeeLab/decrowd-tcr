@@ -1,11 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end deterministic number-assertion verifier for `paper-bystander-ceiling`.
-
-Cross-checks every quantitative claim, sample size, effect size, p-value (both floating-point
-yield and exact integer-hit signed-rank tests), paralog audit, conformal abstention rate,
-T1D age gradient, theoretical bound, AND parsed LaTeX table cells in `manuscript/supplement.tex`
-directly against the primary CSV/JSON/TSV artifacts on disk. Exits 0 iff 100% of assertions pass.
-"""
+"""Check archived cohort statistics, corrected model outputs, and selected manuscript claims."""
 from __future__ import annotations
 
 import csv
@@ -19,25 +13,20 @@ import numpy as np
 import pandas as pd
 from scipy.stats import norm, spearmanr, wilcoxon
 
-PAPER_ROOT = Path(__file__).resolve().parents[1]
-MANUSCRIPT_DIR = PAPER_ROOT / "manuscript" if (PAPER_ROOT / "manuscript" / "main.tex").exists() else PAPER_ROOT
-RES_ROOT = PAPER_ROOT / "results" / "results" if (PAPER_ROOT / "results" / "results").exists() else PAPER_ROOT / "results_cache"
-G0_DIR = RES_ROOT / "gate0"
-P1_DIR = RES_ROOT / "phase1_full"
-DEPTH_DIR = RES_ROOT / "phase2_depth_transition"
-THEORY_DIR = RES_ROOT / "theory_verification"
-AUDIT_DIR = RES_ROOT / "audit_r1"
+import argparse
+import os
+
+HERE = Path(__file__).resolve()
+DEPOSIT = HERE.parent if (HERE.parent/"src").is_dir() else HERE.parents[1]/"code-deposit"
+PAPER_ROOT = DEPOSIT.parent
+MANUSCRIPT_DIR = PAPER_ROOT / "manuscript"
+RES_ROOT = Path(os.environ.get("RESULTS_DIR", DEPOSIT/"results"))
+G0_DIR = (RES_ROOT if (RES_ROOT / "gate0").is_dir() else DEPOSIT / "results") / "gate0"
+P1_DIR = (RES_ROOT if (RES_ROOT / "phase1_full").is_dir() else DEPOSIT / "results") / "phase1_full"
+DEPTH_DIR = (RES_ROOT if (RES_ROOT / "phase2_depth_transition").is_dir() else DEPOSIT / "results") / "phase2_depth_transition"
+THEORY_DIR = (RES_ROOT if (RES_ROOT / "theory_verification").is_dir() else DEPOSIT / "results") / "theory_verification"
+AUDIT_DIR = (RES_ROOT if (RES_ROOT / "audit_r1").is_dir() else DEPOSIT / "results") / "audit_r1"
 PROP1_DIR = RES_ROOT / "prop1_bayes"
-P1_CALLING_SEAM = (
-    PAPER_ROOT.parent / "paper1-calling" / "results" / "e2" / "seam_test"
-    if (PAPER_ROOT.parent / "paper1-calling" / "results" / "e2" / "seam_test").exists()
-    else RES_ROOT / "seam_test"
-)
-P2_REP_DIR = (
-    RES_ROOT / "paper2_replication"
-    if (RES_ROOT / "paper2_replication" / "stage_b_per_repertoire.tsv").exists()
-    else PAPER_ROOT / "data" / "paper2_replication"
-)
 
 
 def assert_close(actual: float, expected: float, tol: float, label: str) -> None:
@@ -369,11 +358,18 @@ def verify_benchmarks_alice_orthogonal_and_conformal() -> int:
     assert_close(float(p_cov_nc), 0.0329, 0.0005, "COVID-64 Wilcoxon frozen vs noceil")
     checks += 10
 
-    # Minervina MIRA/Table S3 hit rates at top 50
-    min_sub = per_d[per_d["cohort"] == "minervina_covid"].groupby("method")["mira_hit_rate@50"].mean() * 100.0
-    assert_close(float(min_sub["Abundance_Rank"]), 1.0, 0.01, "Minervina MIRA+S3@50 Abund")
-    assert_close(float(min_sub["CeilingDeconv_Main"]), 27.0, 0.01, "Minervina MIRA+S3@50 Frozen")
-    assert_close(float(min_sub["CeilingDeconv_Prior(0-param)"]), 38.0, 0.01, "Minervina MIRA+S3@50 Prior")
+    # Historical tables retain the contaminated reference under an explicit provenance label.
+    archive_col = "archived_mira_plus_table_s3_hit_rate@50"
+    if archive_col in per_d.columns:
+        min_sub = per_d[per_d["cohort"] == "minervina_covid"].groupby("method")[archive_col].mean() * 100.0
+        assert_close(float(min_sub["Abundance_Rank"]), 1.0, 0.01, "Minervina MIRA+S3@50 Abund")
+        assert_close(float(min_sub["CeilingDeconv_Main"]), 27.0, 0.01, "Minervina MIRA+S3@50 Frozen")
+        assert_close(float(min_sub["CeilingDeconv_Prior(0-param)"]), 38.0, 0.01, "Minervina MIRA+S3@50 Prior")
+    else:
+        covid_rates = per_d.loc[per_d["mira_hit_rate@50"].notna(), ["mira_hit_rate@50", "mira_dextramer_hit_rate@50"]]
+        assert len(covid_rates) > 0
+        assert covid_rates.ge(0).all().all() and covid_rates.le(1).all().all()
+        assert covid_rates.iloc[:, 1].ge(covid_rates.iloc[:, 0]).all()
     checks += 3
 
     # Omega tertiles & fold-gain formula (Y_model + 1) / (Y_abund + 1)
@@ -429,35 +425,21 @@ def verify_benchmarks_alice_orthogonal_and_conformal() -> int:
 
 def verify_paralog_seam_and_t1d_age_gradient() -> int:
     checks = 0
-    seam_df = pd.read_csv(P1_CALLING_SEAM / "results" / "fixed_budget_yield_at50.csv").set_index("configuration")
+    seam_df = pd.read_csv(DEPOSIT/"inputs"/"fixed_budget_yield_at50.csv").set_index("configuration")
     assert_close(float(seam_df.loc["RA", "yield_lift_percentage_points"]), -2.0, 0.01, "Seam RA lift -2.0 pp")
     assert_close(float(seam_df.loc["AR", "yield_lift_percentage_points"]), 24.0, 0.01, "Seam AR lift +24.0 pp")
     assert_close(float(seam_df.loc["AA", "yield_lift_percentage_points"]), 4.0, 0.01, "Seam AA lift +4.0 pp")
     assert_eq(int(seam_df.loc["AA", "ref_vj_len_strict_hits"]), 27, "Seam AA NT+V+J hits = 27/50")
     assert_eq(int(seam_df.loc["AA", "ref_vj_len_unknown_at50"]), 6, "Seam AA unknown_at50 = 6")
 
-    top50_aa = pd.read_csv(P1_CALLING_SEAM / "results" / "top50_audit.csv")
-    sub_aa = top50_aa[(top50_aa["configuration"] == "AA") & (top50_aa["method"] == "ref_vj_len")]
-    lbl_aa = pd.read_csv(P1_CALLING_SEAM / "expansion" / "AA" / "labels.csv.gz")
-    pos_nt_map = {}
-    for ck, sp in zip(lbl_aa["clonotype_key"], lbl_aa["strict_positive"]):
-        if bool(sp):
-            nt, vg, jg = str(ck).split("|")
-            pos_nt_map[nt] = (vg, jg)
-    rescued_paralogs = []
-    for ck, sp in zip(sub_aa["clonotype_key"], sub_aa["strict_positive"]):
-        if sp is not True and str(sp) != "True":
-            nt, vg_snap, jg_snap = str(ck).split("|")
-            if nt in pos_nt_map:
-                vg_lbl, jg_lbl = pos_nt_map[nt]
-                rescued_paralogs.append((vg_snap, vg_lbl, jg_snap == jg_lbl))
-    assert_eq(len(rescued_paralogs), 4, "4 paralog-split strict positives rescued by subfamily/NT canonicalization")
-    assert all(same_j for _, _, same_j in rescued_paralogs), "All 4 paralog splits have identical J calls"
-    assert all(v1.split("-")[0] == v2.split("-")[0] for v1, v2, _ in rescued_paralogs), "All 4 splits are within-subfamily TRBV paralogs"
+    rescued = pd.read_csv(AUDIT_DIR/"seam_s2_aa_rescued_clones.csv")
+    assert_eq(len(rescued), 4, "subfamily paralog rescues")
+    assert rescued.same_j.all()
+    assert rescued.same_subfamily.all()
     checks += 8
 
     rows = []
-    with (P2_REP_DIR / "stage_b_per_repertoire.tsv").open() as fh:
+    with (DEPOSIT / "results" / "t1d_per_repertoire.tsv").open() as fh:
         for r in csv.DictReader(fh, delimiter="\t"):
             if r["selected_primary"] not in ("True", "true", "1"):
                 continue
@@ -559,15 +541,10 @@ def verify_supplement_latex_tables_directly() -> int:
             assert_close(clean_tex_num(r_tex[col_idx]), float(sub_b["responder_pct"]), 0.01, f"Supp Table 3 {coh} {bname}")
             checks += 1
 
-    # Supplementary Table 5: S1 tetramer & FACS + ALICE (16 method rows)
-    t5_rows = supp_tables[4][1:]
-    assert_eq(len(t5_rows), 16, "Supp Table 5 has 6 + 5 + 5 = 16 method rows")
-    checks += 1
-
     # Supplementary Table 7: Eberhardt HPV scTCR-seq strict TRB-only cells (6 rows, Prop1-Bayes)
     hpv = pd.read_csv(DEPTH_DIR / "hpv_sctcr_shallow_regime_overlay.csv").set_index("sample")
     hpv_p1 = pd.read_csv(PROP1_DIR / "prop1_hpv_til.csv")
-    hpv_p1_pos = hpv_p1[hpv_p1["label"] == "is_pos"].pivot(index="sample", columns="method", values="hits@25")
+    hpv_p1_pos = hpv_p1[(hpv_p1["label"] == "is_pos") & (hpv_p1.barcode_rule=="first_valid_TRB")].pivot(index="sample", columns="method", values="hits@25")
     t7_rows = supp_tables[6][1:]
     assert_eq(len(t7_rows), 6, "Supp Table 7 has 6 biopsy rows")
     for r_tex in t7_rows:
@@ -587,126 +564,168 @@ def verify_supplement_latex_tables_directly() -> int:
     return checks
 
 
-def verify_joint_main_and_supplement_text() -> int:
-    """Verify key anchor numbers and deferred statistics jointly across `main.tex` and `supplement.tex`."""
-    checks = 0
-    main_text = (MANUSCRIPT_DIR / "main.tex").read_text(encoding="utf-8")
-    supp_text = (MANUSCRIPT_DIR / "supplement.tex").read_text(encoding="utf-8")
-    joint = main_text + "\n" + supp_text
-
-    required_joint_tokens = [
-        "0.358", "4.13\\times 10^{-16}", "0.847", "3.47\\times 10^{-5}",
-        "54.00\\%", "58.67\\%", "13.78\\%", "21.78\\%", "24.44\\%", "16.00\\%", "40.0\\%", "56.0\\%",
-        "17.42\\%", "8.81\\%", "1.02\\times 10^{-5}", "1.83\\times 10^{-4}",
-        "12.94\\%", "7.62\\%", "0.00221", "0.0179",
-        "35{,}932.0", "35{,}933", "10{,}780", "107{,}797", "1.17\\times 10^{-17}", "11 of 15",
-        "4,083 of 6,520", "5.0\\times 10^{-4}",
-        "-0.461", "-0.031", "0.77", "-0.279", "2.2\\times 10^{-3}",
-        "0.512", "4.99\\times 10^{-14}", "0.9994", "0.0107",
-        "207", "174", "204", "202", "170", "137", "344", "583", "403",
-        "477", "191", "2,494", "874",
-        "NS4b-dextramer", "119{,}883", "3.33\\times 10^{-16}",
-    ]
-    for tok in required_joint_tokens:
-        if tok not in joint:
-            raise AssertionError(f"[FAIL] Missing joint main+supplement token: {tok!r}")
-        checks += 1
-    return checks
+def check_summary(text, external):
+    match = re.search(r"\\section\*\{Summary\}(.*?)(?=\\section|\\end\{document\})", text, re.S)
+    if not match:
+        raise AssertionError("Missing Summary section")
+    counts = re.search(r"(\d+)\s+top[- ]25 hits\s+(?:versus|vs\.?|compared with)\s+(\d+)\s+for abundance(?:\s+and\s+(\d+)\s+for a constant-tail control)?",
+                       match[1], re.I)
+    if not counts:
+        raise AssertionError("Summary external top-25 comparison could not be parsed")
+    for observed,col in zip(counts.groups(),("D_prop1@25","A_abund@25","C_const@25")):
+        if observed is not None:
+            assert_eq(int(observed),int(external[col].sum()),f"Summary external {col}")
 
 
-def verify_prop1_bayes() -> int:
-    """Verify Proposition-1 Generative Bayes DecrowdTCR across all 3 clone units, ALICE parity, S1 sorts, CMV, and Omer paralogs."""
-    checks = 0
-    hl = json.loads((PROP1_DIR / "prop1_headline.json").read_text())
-
-    # Subfamily primary unit
-    sf = hl["subfamily"]
-    assert_close(float(sf["yf_mu"]), -3.226, 0.01, "Prop1 subfamily mu")
-    assert_close(float(sf["yf_sigma"]), 2.810, 0.01, "Prop1 subfamily sigma")
-    assert_close(float(sf["pog_y25_pct"]), 58.67, 0.02, "Prop1 Pogorelyy Y@25")
-    assert_close(float(sf["pog_xfer_y25_pct"]), 54.00, 0.02, "Prop1 Pogorelyy zero-shot Y@25")
-    assert_close(float(sf["dew_l_y25_pct"]), 21.78, 0.02, "Prop1 DeWitt LODO Y@25")
-    assert_close(float(sf["dew_facs_y25_pct"]), 24.44, 0.02, "Prop1 DeWitt FACS Y@25")
-    assert_eq(int(sf["yf15_hits25"]), 137, "Prop1 YF15 hits@25")
-    assert_eq(int(sf["ext64_ab25"]), 122, "Prop1 ext64 abund@25")
-    assert_eq(int(sf["ext64_const25"]), 174, "Prop1 ext64 const@25")
-    assert_eq(int(sf["ext64_D25"]), 207, "Prop1 ext64 D@25")
-    assert_eq(int(sf["ext64_D_loo25"]), 207, "Prop1 ext64 D_loo@25")
-    assert_eq(int(sf["ext64_D50"]), 365, "Prop1 ext64 D@50")
-    assert_eq(int(sf["ext64_mira_D25"]), 32, "Prop1 ext64 MIRA@25")
-    assert_close(float(sf["pub79_D25_pct"]), 17.42, 0.02, "Prop1 pub79 Y@25")
-    assert_eq(int(sf["pub79_D50_hits"]), 583, "Prop1 pub79 hits@50")
-    assert_close(float(sf["minervina_D25_pct"]), 36.00, 0.02, "Prop1 Minervina Y@25")
-    checks += 16
-
-    # Omer and Exact clone units
-    assert_eq(int(hl["omer"]["ext64_D25"]), 204, "Prop1 Omer ext64 D@25")
-    assert_eq(int(hl["omer"]["ext64_const25"]), 170, "Prop1 Omer ext64 const@25")
-    assert_eq(int(hl["exact"]["ext64_D25"]), 202, "Prop1 Exact ext64 D@25")
-    assert_eq(int(hl["exact"]["ext64_const25"]), 170, "Prop1 Exact ext64 const@25")
-    checks += 4
-
-    # Paired tests across all 3 clone units
-    for unit, p_ab_exp, p_c_exp in [
-        ("subfamily", 0.00221, 0.0179),
-        ("omer", 0.00117, 0.0233),
-        ("exact", 0.00132, 0.0356),
-    ]:
-        pt = pd.read_csv(PROP1_DIR / f"prop1_ablation_paired_tests_{unit}.csv").set_index(["set", "budget", "model_a", "model_b"])
-        assert_close(float(pt.loc[("ext64", 25, "D_prop1@25", "A_abund@25"), "p_two_sided"]), p_ab_exp, 2e-4, f"Prop1 {unit} D vs Abund p")
-        assert_close(float(pt.loc[("ext64", 25, "D_prop1@25", "C_const@25"), "p_two_sided"]), p_c_exp, 2e-4, f"Prop1 {unit} D vs Const p")
-        checks += 2
-
-    # ALICE native threshold parity
-    al = pd.read_csv(PROP1_DIR / "prop1_alice_native_parity.csv").groupby("alice").sum(numeric_only=True)
-    assert_eq(int(al.loc["basic", "native_calls"]), 477, "Prop1 ALICE basic calls")
-    assert_eq(int(al.loc["basic", "alice_hits"]), 39, "Prop1 ALICE basic hits")
-    assert_eq(int(al.loc["basic", "prop1_hits_at_B"]), 191, "Prop1 ALICE basic matched")
-    assert_eq(int(al.loc["abundance", "native_calls"]), 2494, "Prop1 ALICE abund calls")
-    assert_eq(int(al.loc["abundance", "alice_hits"]), 270, "Prop1 ALICE abund hits")
-    assert_eq(int(al.loc["abundance", "prop1_hits_at_B"]), 874, "Prop1 ALICE abund matched")
-    checks += 6
-
-    # S1 denominator-decoupled sensitivity (family S held out)
-    s1s = pd.read_csv(PROP1_DIR / "prop1_s1_orthogonal_sorts.csv").set_index(["label", "method"])
-    assert_eq(int(s1s.loc[("dext2y_vs_D15rep2", "A_abund"), "hits@25"]), 1, "Prop1 S1 dext rep2 abund@25")
-    assert_eq(int(s1s.loc[("dext2y_vs_D15rep2", "D_prop1"), "hits@25"]), 3, "Prop1 S1 dext rep2 D@25")
-    assert_eq(int(s1s.loc[("facsD15_vs_D15rep2", "D_prop1"), "hits@25"]), 10, "Prop1 S1 facs rep2 D@25")
-    assert_eq(int(s1s.loc[("facsD15_vs_D15rep2", "D_prop1"), "hits@50"]), 21, "Prop1 S1 facs rep2 D@50")
-    assert_eq(int(s1s.loc[("longitudinal_rep2_label", "D_prop1"), "hits@25"]), 19, "Prop1 S1 long rep2 D@25")
-    checks += 5
-
-    # CMV construct validity (Emerson n = 125)
-    cmv = json.loads((AUDIT_DIR / "cmv_construct_summary.json").read_text())
-    assert_eq(int(cmv["n"]), 125, "CMV n")
-    assert_eq(int(cmv["n_cmv_pos"]), 59, "CMV n_pos")
-    assert_eq(int(cmv["n_cmv_neg"]), 66, "CMV n_neg")
-    assert_close(float(cmv["subfamily:cmv_beta"]), 0.5116, 1e-3, "CMV beta")
-    assert_close(float(cmv["subfamily:cmv_p"]), 5.0e-14, 1e-14, "CMV p")
-    assert_close(float(cmv["spearman_subfamily_vs_exact"]), 0.9994, 1e-3, "CMV subfamily vs exact")
-    checks += 6
-
-    # Omer 2022 & subfamily paralog rescue
-    pr = pd.read_csv(AUDIT_DIR / "seam_paralog_rescue_summary.csv").set_index("configuration")
-    assert_eq(int(pr.loc["AA_exact_nt_v_j", "method_hits"]), 27, "S2 exact hits")
-    assert_eq(int(pr.loc["AA_omer_indistinguishable", "method_hits"]), 29, "S2 Omer hits")
-    assert_eq(int(pr.loc["AA_subfamily_canonical", "method_hits"]), 31, "S2 subfamily hits")
-    checks += 3
-
-    return checks
+def check_yield_tables(tables, expected):
+    errors, seen = [], set()
+    aliases={"Abundance_Rank":"A_abund","A_refstd":"A_refstd","A_const":"A_const","B_curv":"B_donor",
+             "B_donor":"B_donor","C_const":"C_const","DecrowdTCR":"D_prop1"}
+    for table in (4,5):
+        track=None
+        for row in tables[table-1][1:]:
+            label=row[0]
+            for token,name in (("Pogorelyy","pogorelyy_yf"),("Track A","dewitt_yf"),("Track B","dewitt_track_b"),
+                               ("Minervina","minervina_covid"),("S1 2-yr","dext2y_archived_vs_scoredD15"),("S1 d15","facsD15_archived_vs_scoredD15")):
+                if token in label: track=name
+            text=row[1].replace(r"\_","_")
+            method=next((v for k,v in aliases.items() if k in text),None)
+            if "Transfer" in text: method="Xfer" if track in ("pogorelyy_yf","dewitt_yf") else "D_xfer"
+            if "ALICE" in text:
+                method="alice_basic" if "Basic" in text else "alice_abundance"
+                if track=="pogorelyy_yf":
+                    method+="_shared1500" if "shared" in text.lower() or "1,500" in text else "_bundled"
+            if method is None:
+                raise AssertionError(f"Unrecognized S{table} method {text}")
+            for col,k in enumerate((25,50,100,200),2):
+                key=(table,track,method,k)
+                if key not in expected.index:
+                    continue
+                if row[col].strip()=="---":
+                    errors.append(f"Missing S{table} {track} {method} @{k} yield")
+                    continue
+                y=expected.loc[key,"yield_pct"]
+                seen.add(key)
+                if abs(clean_tex_num(row[col])-y)>.00500001:
+                    errors.append(f"S{table} {track} {method} @{k} prints {row[col]}, expected {y:.2f}")
+    for table in (4,5):
+        if (table,"pogorelyy_yf","C_const",50) not in seen:
+            errors.append(f"Missing S{table} Pogorelyy constant-tail @50 cell")
+    if errors:
+        raise AssertionError("\n".join(errors))
+    return len(seen)
 
 
-def main() -> None:
-    n1 = verify_lifespan_and_stability()
-    n2 = verify_theory_and_inverted_u()
-    n3 = verify_benchmarks_alice_orthogonal_and_conformal()
-    n4 = verify_paralog_seam_and_t1d_age_gradient()
-    n5 = verify_supplement_latex_tables_directly()
-    n6 = verify_joint_main_and_supplement_text()
-    n7 = verify_prop1_bayes()
-    tot = n1 + n2 + n3 + n4 + n5 + n6 + n7
-    print(f"[PASS] All {tot} quantitative assertions (including direct LaTeX table-cell & joint main+supplement parsing) verified 100%!")
+def check_ablation_tables(tables, h):
+    """Validate the source cells for the multi-cohort and nested-model tables."""
+    problems = []
+    n = 0
+    cohort_prefixes = {
+        "Pogorelyy YF": "pogorelyy_yf", "DeWitt YF": "dewitt_yf", "Minervina COVID": "minervina_covid",
+        "ImmuneCODE ISB": "immunecode_isb", "ImmuneCODE NIH": "immunecode_nih",
+        "ImmuneCODE DLS": "immunecode_dls", "ImmuneCODE HUniv": "immunecode_huniv",
+    }
+    pub = h[h.sets.str.contains("pub79")]
+    for row in tables[5]:
+        title = row[0]
+        key = next((c for prefix, c in cohort_prefixes.items() if prefix in title), None)
+        if key:
+            group = pub[pub.cohort == key]
+        elif "All 7 cohorts" in title:
+            group = pub
+        elif "External SARS-CoV-2 only" in title:
+            group = h[h.sets.str.contains("ext64")]
+        else:
+            continue
+        expected = [len(group)] + [4 * group[f"{m}@25"].mean() for m in ("A_abund","A_refstd","C_const","D_prop1")]
+        for j, want in enumerate(expected, 1):
+            if abs(clean_tex_num(row[j])-want) > .00500001:
+                problems.append(f"S6A {title} column {j+1} prints {row[j]}, expected {want:.2f}")
+            n += 1
+    identifiers = {"A_abund":"A_abund","A_refstd":"A_refstd","A_const":"A_const","B_curv":"B_donor",
+                   "B_donor":"B_donor","C_const":"C_const","DecrowdTCR":"D_prop1","D_prop1":"D_prop1","D_loo":"D_loo"}
+    sets = (h[h.sets.str.contains("ext64")], h[h.sets.str.contains("yf15")])
+    for row in tables[10]:
+        if row[0].startswith("Clone unit"):
+            break
+        desc = row[1].replace(r"\_","_")
+        m = next((key for token, key in identifiers.items() if token in desc), None)
+        if m is None:
+            continue
+        counts = [int(g[f"{m}@{k}"].sum()) for g in sets for k in (25,50)]
+        for j, want in enumerate(counts, 2):
+            if clean_tex_num(row[j]) != want:
+                problems.append(f"S11A {m} column {j+1} prints {row[j]}, expected {want}")
+            n += 1
+    if n < 69:
+        problems.append(f"S6A/S11A parsed {n} numeric cells, expected at least 69")
+    if problems:
+        raise AssertionError("\n".join(problems))
+    return n
 
 
-if __name__ == "__main__":
+def verify_prop1_bayes():
+    sys.path.insert(0,str(DEPOSIT/"scripts"/"prop1_bayes"))
+    from run_prop1_bayes_full import signed_ranks
+    count=0
+    for unit in ("subfamily","omer","exact"):
+        h=pd.read_csv(PROP1_DIR/f"prop1_per_donor_hits_{unit}.csv")
+        assert h.donor.is_unique
+        models=json.loads((PROP1_DIR/f"prop1_checkpoints_{unit}.json").read_text())
+        assert len(models)==15
+        for m in models.values():
+            b=np.array(m["beta"])
+            assert np.all(b[1:6]>=0) and np.all(b[6:]<=0)
+            count+=1
+        manifest=json.loads((DEPOSIT/"inputs"/"prop1"/f"baseline_manifest_{unit}.json").read_text())
+        assert len(manifest)==84
+        for r in manifest:
+            refs=r["reference_libraries"]
+            owners={x[0] if r["cohort"]=="pog" else x.split("_")[0] for x in refs}
+            assert not owners.intersection([r["outer"],r["training_family"]]) and r["outer"]!=r["training_family"]
+            assert len(set(refs))==(8 if r["cohort"]=="pog" else 7)
+            count+=1
+        for r in pd.read_csv(PROP1_DIR/f"prop1_ablation_paired_tests_{unit}.csv").itertuples():
+            sub=h[h.sets.str.contains(r.set)]
+            a,b=sub[f"{r.model_a}@{r.budget}"],sub[f"{r.model_b}@{r.budget}"]
+            dif=(a-b).groupby(sub.cluster).sum().to_numpy()
+            p=signed_ranks(dif,exact=r.set=="yf15")
+            np.testing.assert_allclose([a.sum(),b.sum(),*p],[r.hits_a,r.hits_b,r.p_two_sided,r.p_one_sided_greater],atol=1e-12)
+            assert (sum(dif>0),sum(dif<0),sum(dif==0))==(r.wins,r.losses,r.ties)
+            count+=1
+        ext=h[h.sets.str.contains("ext64")]
+        assert len(ext)==64
+        if unit=="subfamily":
+            for k,expect in [(25,[122,186,168,183,206,4,1,17,22]),(50,[282,348,334,318,365,6,4,32,39])]:
+                cols=["A_abund","A_const","B_donor","C_const","D_prop1","MIRA_ab","MIRA_D","MIRA_dextramer_ab","MIRA_dextramer_D"]
+                assert [int(ext[f"{c}@{k}"].sum()) for c in cols]==expect
+                count+=len(cols)
+    return count
+
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data-only",action="store_true")
+    parser.add_argument("--manuscript-dir",type=Path)
+    args=parser.parse_args()
+    global MANUSCRIPT_DIR
+    if args.manuscript_dir: MANUSCRIPT_DIR=args.manuscript_dir
+    n=sum(f() for f in (verify_lifespan_and_stability,verify_theory_and_inverted_u,
+                         verify_benchmarks_alice_orthogonal_and_conformal,verify_paralog_seam_and_t1d_age_gradient,verify_prop1_bayes))
+    print(f"Passed {n} tabulated numerical checks on archived cohort analyses and current model results.")
+    if args.data_only or (HERE.parent==DEPOSIT and not args.manuscript_dir):
+        return
+    tables=extract_tex_tables(MANUSCRIPT_DIR/"supplement.tex")
+    expected=pd.read_csv(PROP1_DIR/"prop1_manuscript_yield_cells.csv").set_index(["table","track","method","budget"])
+    hits=pd.read_csv(PROP1_DIR/"prop1_per_donor_hits_subfamily.csv")
+    errors=[]
+    for fn in (lambda:check_summary((MANUSCRIPT_DIR/"main.tex").read_text(),hits[hits.sets.str.contains("ext64")]),
+               lambda:check_yield_tables(tables,expected),lambda:check_ablation_tables(tables,hits),verify_supplement_latex_tables_directly):
+        try: fn()
+        except AssertionError as exc: errors.append(str(exc))
+    if errors: raise SystemExit("\n".join(errors))
+    print("Passed the Summary comparison and selected Supplementary Tables 1, 3, 4, 5, 6, 7 and 11 checks.")
+
+
+if __name__=="__main__":
     main()

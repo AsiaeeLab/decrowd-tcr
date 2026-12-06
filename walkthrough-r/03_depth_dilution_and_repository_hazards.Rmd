@@ -81,7 +81,7 @@ p2_dt <- rbindlist(lapply(f_vals, function(f) {
 }))
 
 p_p2 <- ggplot(p2_dt, aes(x = N, y = P_wave, color = f_label)) +
-  annotate("rect", xmin = 2000, xmax = 6500, ymin = 0, ymax = 1, fill = "gray85", alpha = 0.5) +
+  annotate("rect", xmin = 2210, xmax = 7576, ymin = 0, ymax = 1, fill = "gray85", alpha = 0.5) +
   geom_line(linewidth = 1.1) +
   geom_vline(xintercept = n50_exact, linetype = "dashed", color = "#C53030") +
   scale_x_log10(labels = label_log()) +
@@ -94,9 +94,11 @@ p_p2 <- ggplot(p2_dt, aes(x = N, y = P_wave, color = f_label)) +
   theme_walk
 
 # Controlled within-donor downsampling + Eberhardt HPV TIL overlay
-ds <- fread(file.path(RESULTS_DIR, "phase2_depth_transition", "empirical_downsampling_curve.csv"))
-hpv <- fread(file.path(RESULTS_DIR, "phase2_depth_transition", "hpv_sctcr_shallow_regime_overlay.csv"))
-hpv[, lift_pp := ceiling_prior_yield25 - abundance_yield25]
+ds <- fread(file.path(RESULTS_DIR, "prop1_bayes", "prop1_downsampling_curve.csv"))
+hpv_rows <- fread(file.path(RESULTS_DIR, "prop1_bayes", "prop1_hpv_til.csv"))
+hpv <- dcast(hpv_rows[label=="is_pos" & barcode_rule=="first_valid_TRB"],
+             sample+total_cells_N~method, value.var="hits@25")
+hpv[, lift_pp := 4*(D_prop1-A_abund)]
 
 ds_sum <- ds[, .(
   mean_lift = mean(lift_yield25_pp),
@@ -136,19 +138,19 @@ Therefore $p_{C2}^{(1)} < p_{C2}^{(0)}$ holds **if and only if**:
 
 $$\Delta \cdot H_{\mathcal{W}} < (2 + \Delta)\, p_{C2}^{(0)}.$$
 
-Biologically, when a broad polyclonal response (small $H_{\mathcal{W}}$) enters a repertoire already containing giant memory clones (large $p_{C2}^{(0)}$), the incoming cells dilute the squared shares of the top clones faster than they add new squared mass. To confirm that the drop in $\Omega$ is not a regression-to-the-mean artifact from shared sampling noise, we also verify $\Delta\Omega < 0$ across independent technical RNA replicates (scoring baseline and acute $\Omega$ on separate replicates).
+Biologically, when a broad polyclonal response (small $H_{\mathcal{W}}$) enters a repertoire already containing giant memory clones (large $p_{C2}^{(0)}$), the incoming cells dilute the squared shares of the top clones faster than they add new squared mass. To examine whether the drop in $\Omega$ is not a regression-to-the-mean artifact from shared sampling noise, we also verify $\Delta\Omega < 0$ using both measured baselines. The two Minervina baseline draws were collected in different years.
 
 ```{r prop3-dilution}
 dil <- fread(file.path(RESULTS_DIR, "theory_verification", "prop3_exact_wave_dilution_decomposition.csv"))
 long_om <- fread(file.path(RESULTS_DIR, "theory_verification", "prop3_longitudinal_day0_to_acute_omega.csv"))
-rep_dec <- fread(file.path(RESULTS_DIR, "audit_r1", "replicate_decoupled_delta_omega.csv"))
+rep_dec <- fread(file.path(RESULTS_DIR, "prop1_bayes", "prop1_replicate_deltas.csv"))
 
 cat(sprintf("Same-snapshot partition dilution holds in %d / %d (%.1f%%) acute viral repertoires.\n",
             sum(dil$predicted_dilutes_bg), nrow(dil), 100 * mean(dil$predicted_dilutes_bg)))
 cat(sprintf("Longitudinal Delta Omega < 0 in %d / %d (%.1f%%) yellow-fever vaccinees.\n",
             sum(long_om$delta_omega < 0), nrow(long_om), 100 * mean(long_om$delta_omega < 0)))
-cat(sprintf("Replicate-decoupled Delta Omega < 0 in %d / %d RNA donors (baseline rep r = %.3f, acute rep r = %.3f).\n",
-            sum(rep_dec$delta_independent_acute < 0), nrow(rep_dec),
+cat(sprintf("Alternate acute minus alternate baseline Delta Omega < 0 in %d / %d RNA donors (baseline rep r = %.3f, acute rep r = %.3f).\n",
+            sum(rep_dec$delta_other_acute_minus_other_baseline < 0), nrow(rep_dec),
             cor(rep_dec$omega0_scored, rep_dec$omega0_independent, method = "spearman"),
             cor(rep_dec$omega_acute_scored, rep_dec$omega_acute_independent, method = "spearman")))
 

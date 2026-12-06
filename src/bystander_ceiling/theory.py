@@ -81,7 +81,7 @@ def verify_prop2(out_dir: Path) -> dict:
             "p_wave_mc": round(p_mc, 5),
         })
     pd.DataFrame(rows).to_csv(out_dir / "prop2_collision_threshold_verification.csv", index=False)
-    return {"lambda_50pct_M2": round(lam, 6), "N_50pct_at_3e-5": round(lam / f_sec, 1), "prop2_rows": rows}
+    return {"lambda_50pct_M2": round(lam, 6), "N_50pct_at_3e-5": lam / f_sec, "N_50pct_min_integer": math.ceil(lam / f_sec), "prop2_rows": rows}
 
 
 def _wave_dilution_record(cohort: str, donor: str, df_snap: pd.DataFrame, pos_nt: set) -> dict:
@@ -107,7 +107,7 @@ def _wave_dilution_record(cohort: str, donor: str, df_snap: pd.DataFrame, pos_nt
         "LHS_over_RHS": round(lhs / max(rhs, 1e-12), 4),
         "predicted_dilutes_bg": bool(lhs < rhs),
         "observed_dilutes_bg": bool(pc2_tot < pc2_bg),
-        "exact_identity_error": float(f"{abs(pc2_tot - pc2_formula):.2e}"),
+        "exact_identity_error": abs(pc2_tot - pc2_formula),
     }
 
 

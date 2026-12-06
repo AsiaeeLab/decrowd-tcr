@@ -734,7 +734,9 @@ def make_fig5(paths: RepoPaths) -> None:
 
 
 def generate_summary_tables(paths: RepoPaths) -> Path:
-    p1_dir = paths.results_dir / "results" / "phase1_full"
+    p1_dir = paths.results_dir / "phase1_full"
+    if not p1_dir.is_dir():
+        p1_dir = paths.repo_root / "results" / "phase1_full"
     tables_dir = paths.results_dir / "tables"
     tables_dir.mkdir(parents=True, exist_ok=True)
 
@@ -746,7 +748,21 @@ def generate_summary_tables(paths: RepoPaths) -> Path:
         .round(2)
         .reset_index()
     )
-    cohort_tbl.to_csv(tables_dir / "table_multicohort_yield_summary.csv", index=False)
+    cohort_tbl["analysis"] = "historical_phase1"
+    primary = pd.read_csv(paths.results_dir / "prop1_bayes" / "prop1_per_donor_hits_subfamily.csv")
+    primary = primary.loc[primary.sets.str.contains("pub79")].merge(
+        per_d[["donor", "mode"]].drop_duplicates(), on="donor", how="left", validate="one_to_one"
+    )
+    if len(primary) != 79 or primary["mode"].isna().any():
+        raise ValueError("Missing primary donor or longitudinal mode in the cohort summary")
+    current = []
+    for method in ("A_abund", "A_refstd", "A_const", "B_donor", "C_const", "D_prop1", "D_loo"):
+        for (cohort, mode), group in primary.groupby(["cohort", "mode"]):
+            current.append({"cohort": cohort, "mode": mode, "method": method, "analysis": "current_subfamily",
+                            **{f"yield@{k}": round(100 * group[f"{method}@{k}"].mean() / k, 2) for k in (25,50)}})
+    pd.concat([cohort_tbl,pd.DataFrame(current)],ignore_index=True).to_csv(
+        tables_dir / "table_multicohort_yield_summary.csv", index=False
+    )
 
     brackets = pd.read_csv(p1_dir / "lifespan_age_brackets.csv")
     brackets.to_csv(tables_dir / "table_lifespan_age_brackets.csv", index=False)
@@ -754,9 +770,12 @@ def generate_summary_tables(paths: RepoPaths) -> Path:
 
 
 def generate_all_figures_and_tables(paths: RepoPaths) -> None:
-    make_fig1(paths)
-    make_fig2(paths)
-    make_fig3(paths)
-    make_fig4(paths)
-    make_fig5(paths)
+    import os
+    import subprocess
+    import sys
+
+    script = paths.repo_root / "scripts" / "generate_publication_figures.py"
+    env = dict(os.environ, RESULTS_DIR=str(paths.results_dir),
+               FIG_DIR=os.environ.get("FIG_DIR", str(paths.repo_root / "figures")))
+    subprocess.run([sys.executable, str(script)], check=True, env=env)
     generate_summary_tables(paths)

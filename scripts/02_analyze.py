@@ -9,6 +9,7 @@ for _k in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMBA_
 import argparse
 import json
 import sys
+import subprocess
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
@@ -23,11 +24,17 @@ def main() -> None:
     ap.add_argument("--data-dir", type=Path, default=None)
     ap.add_argument("--results-dir", type=Path, default=None)
     ap.add_argument("--workers", type=int, default=2, help="Worker processes (kept <= 4 for interactive safety).")
-    ap.add_argument("--only", choices=["all", "gate0", "phase1", "depth", "theory"], default="all")
+    ap.add_argument("--only", choices=["prop1", "all", "gate0", "phase1", "depth", "theory"], default="prop1")
     args = ap.parse_args()
 
     paths = resolve_paths(data_dir=args.data_dir, results_dir=args.results_dir)
     workers = max(1, min(8, args.workers))
+
+    if args.only in ("all", "prop1"):
+        env = dict(os.environ, RESULTS_DIR=str(paths.results_dir))
+        scripts = Path(__file__).parent / "prop1_bayes"
+        for name in ("run_prop1_bayes_full.py", "prop1_archived_scores.py", "prop1_context_tables.py", "prop1_yield_cells.py", "run_prop1_downsampling.py"):
+            subprocess.run([sys.executable, str(scripts/name)], env=env, check=True)
 
     if args.only in ("all", "gate0"):
         g0 = run_gate0(paths, workers=workers)

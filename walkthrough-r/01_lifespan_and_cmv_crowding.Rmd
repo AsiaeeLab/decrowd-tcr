@@ -251,11 +251,11 @@ cat("Emerson CMV cohort:", nrow(cmv), "donors |",
 
 # Primary model: age + sex + log10(templates) WITHOUT CMV
 fit_no_cmv <- lm(omega_subfamily ~ age + male + log10_templates, data = cmv)
-ct_no_cmv <- lmtest::coeftest(fit_no_cmv, vcov. = sandwich::vcovHC(fit_no_cmv, type = "HC3"))
+ct_no_cmv <- lmtest::coeftest(fit_no_cmv, vcov. = sandwich::vcovHC(fit_no_cmv, type = "HC3"), df=Inf)
 
 # Full model: WITH CMV serostatus
 fit_cmv <- lm(omega_subfamily ~ cmv_pos + age + male + log10_templates, data = cmv)
-ct_cmv <- lmtest::coeftest(fit_cmv, vcov. = sandwich::vcovHC(fit_cmv, type = "HC3"))
+ct_cmv <- lmtest::coeftest(fit_cmv, vcov. = sandwich::vcovHC(fit_cmv, type = "HC3"), df=Inf)
 
 # Sensitivity across all 4 clonotype definitions
 unit_cols <- c(
@@ -267,7 +267,7 @@ unit_cols <- c(
 cmv_sens <- rbindlist(lapply(names(unit_cols), function(lbl) {
   col <- unit_cols[[lbl]]
   f <- lm(as.formula(paste(col, "~ cmv_pos + age + male + log10_templates")), data = cmv)
-  ct <- lmtest::coeftest(f, vcov. = sandwich::vcovHC(f, type = "HC3"))
+  ct <- lmtest::coeftest(f, vcov. = sandwich::vcovHC(f, type = "HC3"), df=Inf)
   data.table(
     Clone_Unit = lbl,
     CMV_Beta_log10 = ct["cmv_pos", 1],
@@ -279,6 +279,12 @@ cmv_sens <- rbindlist(lapply(names(unit_cols), function(lbl) {
     Depth_P = ct["log10_templates", 4]
   )
 }))
+
+share_fit <- lm(log10(apex25_subfamily) ~ cmv_pos+age+male+log10_templates,data=cmv)
+share_test <- lmtest::coeftest(share_fit,vcov.=sandwich::vcovHC(share_fit,type="HC3"),df=Inf)
+cat(sprintf("Adjusted CMV fold change: %.3f for Simpson concentration and %.3f for top-25 share.\n",
+            10^ct_cmv["cmv_pos",1],10^share_test["cmv_pos",1]))
+stopifnot(abs(10^share_test["cmv_pos",1]-1.57945723)<1e-7)
 
 cat(sprintf("Age slope BEFORE CMV adjustment: +%.4f log10/yr\n", ct_no_cmv["age", 1]))
 cat(sprintf("Age slope AFTER  CMV adjustment: +%.4f log10/yr (halved!)\n", ct_cmv["age", 1]))
@@ -297,7 +303,7 @@ ggplot(cmv, aes(x = age, y = omega_subfamily, color = cmv_label)) +
   geom_smooth(method = "lm", se = TRUE, alpha = 0.15) +
   scale_color_manual(values = c("CMV-negative (n = 66)" = "#2B6CB0", "CMV-positive (n = 59)" = "#C53030")) +
   labs(
-    title = "CMV seropositivity lifts dominant-clone concentration by +0.512 log10 units (>3.2-fold) across adult age",
+    title = "CMV seropositivity lifts dominant-clone concentration by +0.512 log10 units (>3.2-fold)",
     x = "Donor age (years)",
     y = expression("Dominant-clone concentration " * Omega(R) * " (log"[10] * ")"),
     color = "Serostatus"
@@ -309,7 +315,7 @@ ggplot(cmv, aes(x = age, y = omega_subfamily, color = cmv_label)) +
 
 - Controlling simultaneously for age, sex, and sequencing depth, CMV seropositivity is associated with **$+0.512$ log$_{10}$ units** higher $\Omega(R)$ (a **$3.25$-fold** increase in unlogged concentration, $P = 4.99 \times 10^{-14}$).
 - The CMV shift is invariant across all four clone-grouping definitions ($+0.510$ to $+0.513$), and sequencing depth has zero measurable effect ($P > 0.5$).
-- Adding CMV serostatus cuts the cross-sectional adult age slope nearly in half (from $+0.0114$ to $+0.0059\,\log_{10}\text{ yr}^{-1}$), demonstrating that chronic CMV memory inflation accounts for roughly half of the adult lifespan gradient alongside an independent aging component.
+- Adding CMV serostatus cuts the estimated age slope nearly in half (from $+0.0114$ to $+0.0059\,\log_{10}\text{ yr}^{-1}$) in this cross-sectional cohort.
 
 **Decision point:** Having anchored $\Omega(R)$ directly to biological memory crowding, we save these Stage 1 summaries and proceed in Report 02 to derive why heavy upper-tail crowding creates an interior responder peak and how `DecrowdTCR` exploits $\Omega(R)$ across vaccination and COVID-19 cohorts.
 

@@ -23,7 +23,7 @@ def main() -> None:
 
     paths = resolve_paths(data_dir=args.data_dir, results_dir=args.results_dir)
     generate_all_figures_and_tables(paths)
-    print(f"Generated 5 publication figures and summary tables under {paths.results_dir.name}/", flush=True)
+    print(f"Generated publication figures and cohort tables under {paths.results_dir / 'tables'}", flush=True)
 
 
 if __name__ == "__main__":

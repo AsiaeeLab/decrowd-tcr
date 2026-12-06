@@ -57,26 +57,24 @@ def load_vdjdb_chronic(paths: RepoPaths) -> set:
     return out
 
 
-def load_sars2_known_epitopes(paths: RepoPaths) -> set:
-    known = set()
-    mira_p = paths.data_dir / "bystander_ceiling" / "Adaptive2020_MIRA.tsv"
-    if mira_p.exists():
-        df_m = pd.read_csv(mira_p, sep="\t")
-        for col in ("cdr3_b_aa", "amino_acid", "junction_aa", "cdr3"):
-            if col in df_m.columns:
-                known.update(df_m[col].dropna().astype(str).str.strip().tolist())
-    dextr_p = paths.data_dir / "minervina_covid_2021" / "cd8_only_dextr_rev_clean.tsv"
-    if dextr_p.exists():
-        df_d = pd.read_csv(dextr_p, sep="\t")
-        for col in ("cdr3_b_aa", "CDR3b", "aaSeqCDR3", "cdr3"):
-            if col in df_d.columns:
-                known.update(df_d[col].dropna().astype(str).str.strip().tolist())
-    s3_p = paths.data_dir / "minervina_covid_2021" / "Table_S3.tsv"
-    if s3_p.exists():
-        df_s3 = pd.read_csv(s3_p, sep="\t")
-        if "CDR3.amino.acid.sequence" in df_s3.columns:
-            known.update(df_s3["CDR3.amino.acid.sequence"].dropna().astype(str).str.strip().tolist())
-    return {x for x in known if len(x) >= 8 and "*" not in x}
+def load_sars2_references(paths):
+    """Independent AA lookup sets. The longitudinal Table S3 is not a reference assay."""
+    mira = pd.read_csv(paths.data_dir / "bystander_ceiling" / "Adaptive2020_MIRA.tsv", sep="\t", usecols=["amino_acid"])
+    dex = pd.read_csv(paths.data_dir / "minervina_covid_2021" / "cd8_only_dextr_rev_clean.tsv",
+                      sep="\t", usecols=["cdr3b", "epitope"])
+    annotated = dex["epitope"].fillna("").str.strip().ne("")
+
+    def sequences(column):
+        aa = column.dropna().str.strip()
+        return set(aa[aa.str.len().ge(8) & ~aa.str.contains("*", regex=False)])
+
+    return sequences(mira.amino_acid), sequences(dex.loc[annotated, "cdr3b"])
+
+
+def load_sars2_known_epitopes(paths) -> set:
+    mira, dex = load_sars2_references(paths)
+    return mira | dex
+
 
 
 def read_migec_canon(paths: RepoPaths, run_acc: str) -> pd.DataFrame:

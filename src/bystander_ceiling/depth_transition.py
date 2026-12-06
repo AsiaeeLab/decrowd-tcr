@@ -84,6 +84,7 @@ def evaluate_hpv_sc_overlay(paths: RepoPaths, healthy_idx: dict, chronic_vdjdb: 
                 hdr = f.readline().rstrip("\r\n").split("\t")
                 ic, ij, ia, iv, ijc = hdr.index("cell_id"), hdr.index("junction"), hdr.index("junction_aa"), hdr.index("v_call"), hdr.index("j_call")
                 iloc = hdr.index("locus") if "locus" in hdr else None
+                iprod = hdr.index("productive") if "productive" in hdr else None
                 for ln in f:
                     ps = ln.rstrip("\r\n").split("\t")
                     if len(ps) <= max(ic, ij, ia, iv, ijc):
@@ -92,11 +93,18 @@ def evaluate_hpv_sc_overlay(paths: RepoPaths, healthy_idx: dict, chronic_vdjdb: 
                         continue
                     if not ps[iv].startswith("TRBV") and not ps[ijc].startswith("TRBJ"):
                         continue
+                    if iprod is not None and (len(ps) <= iprod or ps[iprod].lower() not in ("true", "t", "1")):
+                        continue
+                    aa, nt = ps[ia].strip().upper(), ps[ij].strip().upper()
+                    if not ps[ic] or len(aa) < 6 or any(c in aa for c in "*_X"):
+                        continue
+                    if not nt or len(nt) % 3 or set(nt).difference("ACGT"):
+                        continue
                     ck = (samn, ps[ic])
                     if ck in seen_cells:
                         continue
                     seen_cells.add(ck)
-                    rows.append({"cdr3_nt": ps[ij], "cdr3_aa": ps[ia], "v_gene": ps[iv], "j_gene": ps[ijc], "count": 1})
+                    rows.append({"cdr3_nt": nt, "cdr3_aa": aa, "v_gene": ps[iv], "j_gene": ps[ijc], "count": 1})
         return canonicalize_repertoire(pd.DataFrame(rows))
 
     valid = sorted([k for k, v in groups.items() if v["pd1"] and v["tet"]])

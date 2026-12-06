@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Production benchmark for DecrowdTCR (Proposition-1 Generative Bayes, zero hand-picked weights).
 
-Computes and saves all canonical summary tables to results/results/prop1_bayes/:
+Computes canonical summary tables in the prop1_bayes directory under RESULTS_DIR:
   - prop1_per_donor_hits_{subfamily,omer,exact}.csv
   - prop1_ablation_summary_{subfamily,omer,exact}.csv
   - prop1_ablation_paired_tests_{subfamily,omer,exact}.csv
@@ -10,12 +10,16 @@ Computes and saves all canonical summary tables to results/results/prop1_bayes/:
   - prop1_tertile_summary.csv
   - prop1_headline.json
 """
+
 from __future__ import annotations
 
 import os
+
 for _k in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS", "NUMBA_NUM_THREADS"):
     os.environ[_k] = "1"
 
+import gzip
+import argparse
 import json
 import math
 import pickle
@@ -24,13 +28,19 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from scipy.optimize import minimize
-from scipy.special import log_ndtr
+from scipy.special import log_ndtr, expit
 from scipy.stats import wilcoxon
 
-RESULTS_ROOT = Path(os.environ.get("RESULTS_DIR", "results/results"))
+HERE = Path(__file__).resolve()
+DEPOSIT = next(
+    (p for p in HERE.parents if (p / "Makefile").exists() and (p / "src").exists()),
+    HERE.parents[1] / "code-deposit",
+)
+RESULTS_ROOT = Path(os.environ.get("RESULTS_DIR", DEPOSIT / "results"))
+INPUT_DIR = Path(os.environ.get("PROP1_INPUT_DIR", DEPOSIT / "inputs" / "prop1"))
 AUD_DIR = RESULTS_ROOT / "audit_r1"
 OUT_DIR = RESULTS_ROOT / "prop1_bayes"
-OUT_DIR.mkdir(parents=True, exist_ok=True)
+
 
 TOP_K_CAND = 1500
 L2_REG = 10.0
@@ -52,13 +62,13 @@ def donor_tail_alpha_loo(u_top: np.ndarray) -> np.ndarray:
     u_min = float(u_top.min())
     ex = u_top - u_min
     tot = float(ex.sum())
-    # Exact sum excluding clone i (using second-smallest u_min only for the single min clone,
-    # negligible at n=1500; exact for all n-1 clones above u_min)
-    rem = np.maximum(tot - ex, 1e-6)
-    return (n - 1.0) / rem
+    # Conditional leave-one-out at the original shortlist cutoff u_R (as in the R equation).
+    return (n - 1.0) / np.maximum(tot - ex, 1e-6)
 
 
-def fit_truncnorm_mle(x_pos_list: list[np.ndarray], u_mins: list[float]) -> tuple[float, float]:
+def fit_truncnorm_mle(
+    x_pos_list: list[np.ndarray], u_mins: list[float], prior_precision=1.0, return_status=False
+) -> tuple[float, float]:
     """Donor-balanced truncated-Normal MLE for acute responder (mu, sigma) on z >= u_R."""
     xs, us, ws = [], [], []
     for xp, um in zip(x_pos_list, u_mins):
@@ -78,12 +88,15 @@ def fit_truncnorm_mle(x_pos_list: list[np.ndarray], u_mins: list[float]) -> tupl
         zu = (u - mu) / sd
         ll = -0.5 * z * z - math.log(sd) - log_ndtr(-zu)
         # Canonical unit-Normal weakly informative MAP prior log(sd) ~ N(0, 1)
-        return -float(np.sum(w * ll)) + 0.5 * (log_sd ** 2)
+        return -float(np.sum(w * ll)) + 0.5 * prior_precision * (log_sd**2)
 
     init_mu = float(np.average(x, weights=w))
     init_sd = max(float(np.sqrt(np.average((x - init_mu) ** 2, weights=w))), 0.5)
     res = minimize(nll, [init_mu, math.log(init_sd)], method="BFGS")
-    return float(res.x[0]), float(math.exp(np.clip(res.x[1], -5.0, 5.0)))
+    if prior_precision > 0 and not res.success:
+        raise RuntimeError(f"Truncated-normal fit failed: {res.message}")
+    params = float(res.x[0]), float(math.exp(np.clip(res.x[1], -5.0, 5.0)))
+    return (*params, bool(res.success), str(res.message)) if return_status else params
 
 
 def build_mark_matrix(df: pd.DataFrame) -> np.ndarray:
@@ -96,22 +109,37 @@ def build_mark_matrix(df: pd.DataFrame) -> np.ndarray:
     h = df["healthy_chronic_hits"].to_numpy(dtype=np.float64)
     g = df["log_naive_share"].to_numpy(dtype=np.float64)
     o = (df["noncanonical_outlier"].to_numpy(dtype=np.float64) > 0.5).astype(np.float64)
-    return np.column_stack([
-        (s > 0.0).astype(np.float64), s,
-        (m > 0.0).astype(np.float64), m,
-        ((s > 0.0) & (m > 0.0)).astype(np.float64),
-        h, g, o,
-    ])
+    return np.column_stack(
+        [
+            (s > 0.0).astype(np.float64),
+            s,
+            (m > 0.0).astype(np.float64),
+            m,
+            ((s > 0.0) & (m > 0.0)).astype(np.float64),
+            h,
+            g,
+            o,
+        ]
+    )
 
 
-def fit_prop1_bayes(train_recs, top_k_cand: int = TOP_K_CAND, l2: float = L2_REG) -> dict:
+def shortlist(df, k):
+    if f"eligible_{k}" in df:
+        return np.flatnonzero(df[f"eligible_{k}"].to_numpy())
+    z = df["z_core"].to_numpy()
+    k = min(len(z), k)
+    return np.argpartition(-z, k - 1)[:k]
+
+
+def fit_prop1_bayes(
+    train_recs, top_k_cand: int = TOP_K_CAND, l2: float = L2_REG, prior_precision=1.0, constant_offset=False
+) -> dict:
     """Fit Proposition-1 Generative Bayes (DecrowdTCR) strictly on training donors."""
     x_pos_list, u_mins, alphas = [], [], []
     for rec in train_recs:
         df = rec["df"]
         u_all = df["z_core"].to_numpy(dtype=np.float64)
-        k_use = min(top_k_cand, len(df))
-        idx = np.argpartition(-u_all, k_use - 1)[:k_use]
+        idx = shortlist(df, top_k_cand)
         ut = u_all[idx]
         um = float(ut.min())
         alphas.append(donor_tail_alpha(ut))
@@ -120,22 +148,21 @@ def fit_prop1_bayes(train_recs, top_k_cand: int = TOP_K_CAND, l2: float = L2_REG
             x_pos_list.append(ut[pos])
             u_mins.append(um)
 
-    mu, sigma = fit_truncnorm_mle(x_pos_list, u_mins)
+    mu, sigma, converged, message = fit_truncnorm_mle(x_pos_list, u_mins, prior_precision, return_status=True)
     med_alpha = float(np.median(alphas))
 
     X_list, y_list, w_list, off_list = [], [], [], []
     for rec in train_recs:
         df = rec["df"]
         u_all = df["z_core"].to_numpy(dtype=np.float64)
-        k_use = min(top_k_cand, len(df))
-        idx = np.argpartition(-u_all, k_use - 1)[:k_use]
+        idx = shortlist(df, top_k_cand)
         sub = df.iloc[idx]
         lab = sub["label"].notna().to_numpy()
         if lab.sum() < 20 or sub["label"].sum() < 1:
             continue
         ut = u_all[idx]
         um = float(ut.min())
-        a_R = donor_tail_alpha(ut)
+        a_R = med_alpha if constant_offset else donor_tail_alpha(ut)
         A_R = -0.5 * ((ut - mu) / sigma) ** 2 + a_R * (ut - um)
         A_R = A_R - float(np.median(A_R))
 
@@ -154,26 +181,30 @@ def fit_prop1_bayes(train_recs, top_k_cand: int = TOP_K_CAND, l2: float = L2_REG
     m_mu = X.mean(axis=0)
     m_sd = np.maximum(X.std(axis=0), 1e-5)
     Xs = np.column_stack([np.ones(len(X)), (X - m_mu) / m_sd])
-    bounds = [
-        (None, None),
-        (0.0, None), (0.0, None),
-        (0.0, None), (0.0, None),
-        (None, None),
-        (None, 0.0),
-        (None, None),
-        (None, 0.0),
-    ]
+    bounds = [(None, None)] + [(0.0, None)] * 5 + [(None, 0.0)] * 3
 
     def obj(beta):
-        z = np.clip(off + Xs @ beta, -30.0, 30.0)
-        p = 1.0 / (1.0 + np.exp(-z))
-        nll = -float(np.sum(w * (y * np.log(p + 1e-12) + (1.0 - y) * np.log(1.0 - p + 1e-12))))
+        z = off + Xs @ beta
+        p = expit(z)
+        nll = float(np.sum(w * (np.logaddexp(0.0, z) - y * z)))
         g = Xs.T @ (w * (p - y))
         g[1:] += l2 * beta[1:]
         return nll + 0.5 * l2 * float(np.sum(beta[1:] ** 2)), g
 
-    res = minimize(obj, np.zeros(Xs.shape[1]), jac=True, method="L-BFGS-B", bounds=bounds)
+    res = minimize(
+        obj,
+        np.zeros(Xs.shape[1]),
+        jac=True,
+        method="L-BFGS-B",
+        bounds=bounds,
+        options={"ftol": 1e-14, "gtol": 1e-9, "maxls": 50},
+    )
+    if not res.success:
+        raise RuntimeError(res.message)
     return {
+        "burst_converged": converged,
+        "burst_message": message,
+        "marks_converged": bool(res.success),
         "mu": mu,
         "sigma": sigma,
         "med_alpha": med_alpha,
@@ -184,17 +215,17 @@ def fit_prop1_bayes(train_recs, top_k_cand: int = TOP_K_CAND, l2: float = L2_REG
     }
 
 
-def score_prop1_components(df: pd.DataFrame, model: dict, override_alpha: float | None = None, loo: bool = False):
+def score_prop1_components(
+    df: pd.DataFrame, model: dict, override_alpha: float | None = None, loo: bool = False
+):
     """Return full-repertoire scores for:
-      - B_curv: Proposition-1 abundance curvature alone (constant alpha_bar, no marks)
-      - C_marks_only: Marks alone (no abundance term)
-      - C_const: Marks + Proposition-1 abundance with constant alpha_bar
-      - D_full: Marks + Proposition-1 abundance with donor-specific alpha_R (or override_alpha / LOO)
+    - B_donor: donor-specific abundance alone; A_const: constant-tail abundance alone
+    - C_const: Marks + Proposition-1 abundance with constant alpha_bar
+    - D_full: Marks + Proposition-1 abundance with donor-specific alpha_R (or override_alpha / LOO)
     """
     M = len(df)
     u_all = df["z_core"].to_numpy(dtype=np.float64)
-    k_use = min(model["top_k_cand"], M)
-    idx = np.argpartition(-u_all, k_use - 1)[:k_use]
+    idx = shortlist(df, model["top_k_cand"])
     ut = u_all[idx]
     um = float(ut.min())
 
@@ -222,310 +253,515 @@ def score_prop1_components(df: pd.DataFrame, model: dict, override_alpha: float 
 
     return {
         "alpha_R": a_R,
-        "B_curv": _embed(A_const),
+        "A_const": _embed(A_const),
+        "B_donor": _embed(quad + a_R * (ut - um)),
         "C_const": _embed(A_const + mark_lr),
         "D_full": _embed(A_donor + mark_lr),
     }
 
 
 def topk_hits(df: pd.DataFrame, score: np.ndarray, pos_col: str = "is_positive", k: int = 25) -> int:
-    order = np.lexsort((df["canon_key"].to_numpy(), -df["f_core"].to_numpy(), -np.asarray(score, dtype=np.float64)))
+    order = np.lexsort(
+        (df["canon_key"].to_numpy(), -df["f_core"].to_numpy(), -np.asarray(score, dtype=np.float64))
+    )
     return int(df[pos_col].to_numpy(dtype=bool)[order][:k].sum())
 
 
-def cluster_boot_ci(vals: np.ndarray, clusters: np.ndarray, denom_per_donor: int, rng: np.random.Generator, n_boot: int = N_BOOT):
+def cluster_boot_ci(
+    vals: np.ndarray,
+    clusters: np.ndarray,
+    denom_per_donor: int,
+    rng: np.random.Generator,
+    n_boot: int = N_BOOT,
+):
     uniq = np.unique(clusters)
-    by_cl = [vals[clusters == c] for c in uniq]
-    boots = np.empty(n_boot, dtype=np.float64)
-    for b in range(n_boot):
-        pick = rng.integers(0, len(uniq), size=len(uniq))
-        sel = np.concatenate([by_cl[i] for i in pick])
-        boots[b] = 100.0 * sel.sum() / (denom_per_donor * len(sel))
+    counts = np.array([(clusters == c).sum() for c in uniq])
+    sums = np.array([vals[clusters == c].sum() for c in uniq])
+    draws = rng.integers(0, len(uniq), (n_boot, len(uniq)))
+    boots = 100.0 * sums[draws].sum(axis=1) / (denom_per_donor * counts[draws].sum(axis=1))
     lo, hi = np.quantile(boots, [0.025, 0.975])
     return float(lo), float(hi)
 
 
-def eval_unit(unit_name: str, pkl_path: Path):
-    print(f"\n================ Running Prop1-Bayes [{unit_name}] ================")
-    with open(pkl_path, "rb") as f:
+def load_inputs(unit):
+    with gzip.open(INPUT_DIR / f"evaluation_{unit}.pkl.gz", "rb") as f:
         data = pickle.load(f)
+    with gzip.open(INPUT_DIR / f"training_{unit}.pkl.gz", "rb") as f:
+        folds = pickle.load(f)
+    return data, folds
 
-    pog = data["pog"]
-    dew = data["dew"]
-    yf_all = list(pog.values()) + list(dew.values())
-    mod_yf = fit_prop1_bayes(yf_all)
 
-    rows = []
-
-    # 1. Pogorelyy YF-17D (n=6, strict LOFO CV + DeWitt-only zero-shot transfer!)
-    mod_dew_only = fit_prop1_bayes(list(dew.values()))
-    mod_pog_only = fit_prop1_bayes(list(pog.values()))
-    s1_orth_rows = []
-    alice_rows = []
-
-    for d, rec in pog.items():
-        df = rec["df"]
-        fam = rec["family"]
-        tr = [r for k, r in pog.items() if r["family"] != fam] + list(dew.values())
-        mod_cv = fit_prop1_bayes(tr)
-        sc_cv = score_prop1_components(df, mod_cv)
-        sc_loo = score_prop1_components(df, mod_cv, loo=True)
-        sc_xfer = score_prop1_components(df, mod_dew_only)
-
-        rows.append({
-            "cohort": "pogorelyy_yf", "donor": d, "cluster": f"pog_{fam}",
-            "sets": "yf15|pub79", "omega": float(df["omega_ceiling"].iloc[0]),
-            "alpha_R": sc_cv["alpha_R"],
-            "A_abund@25": topk_hits(df, df["f_core"], "is_positive", 25),
-            "A_abund@50": topk_hits(df, df["f_core"], "is_positive", 50),
-            "A_refstd@25": topk_hits(df, df["z_core"], "is_positive", 25),
-            "A_refstd@50": topk_hits(df, df["z_core"], "is_positive", 50),
-            "B_curv@25": topk_hits(df, sc_cv["B_curv"], "is_positive", 25),
-            "B_curv@50": topk_hits(df, sc_cv["B_curv"], "is_positive", 50),
-            "C_const@25": topk_hits(df, sc_cv["C_const"], "is_positive", 25),
-            "C_const@50": topk_hits(df, sc_cv["C_const"], "is_positive", 50),
-            "D_prop1@25": topk_hits(df, sc_cv["D_full"], "is_positive", 25),
-            "D_prop1@50": topk_hits(df, sc_cv["D_full"], "is_positive", 50),
-            "D_loo@25": topk_hits(df, sc_loo["D_full"], "is_positive", 25),
-            "D_loo@50": topk_hits(df, sc_loo["D_full"], "is_positive", 50),
-            "Xfer@25": topk_hits(df, sc_xfer["D_full"], "is_positive", 25),
-            "Xfer@50": topk_hits(df, sc_xfer["D_full"], "is_positive", 50),
-            "VDJdb_ab@25": topk_hits(df, df["f_core"], "is_vdjdb_yf", 25),
-            "VDJdb_D@25": topk_hits(df, sc_cv["D_full"], "is_vdjdb_yf", 25),
-        })
-
-        # ALICE native BH q<0.001 parity (subfamily only)
-        if unit_name == "subfamily":
-            al_tbl = pd.read_csv(AUD_DIR / "alice_native_threshold_parity.csv")
-            for al_name in ("basic", "abundance"):
-                sub_al = al_tbl[(al_tbl["donor"] == d) & (al_tbl["alice"] == al_name) & (al_tbl["bh_scope"] == "official_pooled_Dgt2")]
-                if len(sub_al) == 1:
-                    B_nat = int(sub_al["native_calls_BH_q<0.001"].iloc[0])
-                    alice_rows.append({
-                        "donor": d, "alice": al_name, "native_calls": B_nat,
-                        "alice_hits": int(sub_al["native_call_hits"].iloc[0]),
-                        "prop1_hits_at_B": topk_hits(df, sc_cv["D_full"], "is_positive", B_nat) if B_nat > 0 else 0,
-                        "abund_hits_at_B": topk_hits(df, df["f_core"], "is_positive", B_nat) if B_nat > 0 else 0,
-                    })
-
-        # Donor S1 orthogonal sorts (subfamily only)
-        if unit_name == "subfamily" and d == "S1":
-            # Load S1 orthogonal sort tables from s1_orth or audit_r1
-            # Re-read the exact S1 sort enrichment columns if present, else compute from s1_orth!
-            s1_orth_dir = RESULTS_ROOT.parent / "s1_orth"
-            for sort_name, fname, min_c in [
-                ("day15_FACS", "S1_day15_FACS_clones.tsv", 3),
-                ("2yr_NS4b_dext", "S1_2yr_NS4b_dextramer_clones.tsv", 1),
-            ]:
-                fp = s1_orth_dir / fname
-                if not fp.exists():
-                    continue
-                sdf = pd.read_csv(fp, sep="\t")
-                # Match by cdr3_aa + vfam (or canon_key)
-                if "vfam" in sdf.columns and "cdr3_aa" in sdf.columns:
-                    pass
-
-    # 2. DeWitt YF-17D (n=9, strict LODO CV + Pogorelyy-only zero-shot transfer!)
-    dew_facs_rows = []
-    for d, rec in dew.items():
-        df = rec["df"]
-        tr = list(pog.values()) + [r for k, r in dew.items() if k != d]
-        mod_cv = fit_prop1_bayes(tr)
-        sc_cv = score_prop1_components(df, mod_cv)
-        sc_loo = score_prop1_components(df, mod_cv, loo=True)
-        sc_xfer = score_prop1_components(df, mod_pog_only)
-
-        rows.append({
-            "cohort": "dewitt_yf", "donor": d, "cluster": f"dew_{d}",
-            "sets": "yf15|pub79", "omega": float(df["omega_ceiling"].iloc[0]),
-            "alpha_R": sc_cv["alpha_R"],
-            "A_abund@25": topk_hits(df, df["f_core"], "is_positive", 25),
-            "A_abund@50": topk_hits(df, df["f_core"], "is_positive", 50),
-            "A_refstd@25": topk_hits(df, df["z_core"], "is_positive", 25),
-            "A_refstd@50": topk_hits(df, df["z_core"], "is_positive", 50),
-            "B_curv@25": topk_hits(df, sc_cv["B_curv"], "is_positive", 25),
-            "B_curv@50": topk_hits(df, sc_cv["B_curv"], "is_positive", 50),
-            "C_const@25": topk_hits(df, sc_cv["C_const"], "is_positive", 25),
-            "C_const@50": topk_hits(df, sc_cv["C_const"], "is_positive", 50),
-            "D_prop1@25": topk_hits(df, sc_cv["D_full"], "is_positive", 25),
-            "D_prop1@50": topk_hits(df, sc_cv["D_full"], "is_positive", 50),
-            "D_loo@25": topk_hits(df, sc_loo["D_full"], "is_positive", 25),
-            "D_loo@50": topk_hits(df, sc_loo["D_full"], "is_positive", 50),
-            "Xfer@25": topk_hits(df, sc_xfer["D_full"], "is_positive", 25),
-            "Xfer@50": topk_hits(df, sc_xfer["D_full"], "is_positive", 50),
-            "VDJdb_ab@25": topk_hits(df, df["f_core"], "is_vdjdb_yf", 25),
-            "VDJdb_D@25": topk_hits(df, sc_cv["D_full"], "is_vdjdb_yf", 25),
-        })
-        dew_facs_rows.append({
-            "donor": d,
-            "FACS_ab@25": topk_hits(df, df["f_core"], "is_facs_enriched_nobaseline", 25),
-            "FACS_D@25": topk_hits(df, sc_cv["D_full"], "is_facs_enriched_nobaseline", 25),
-            "FACS_xfer@25": topk_hits(df, sc_xfer["D_full"], "is_facs_enriched_nobaseline", 25),
-            "FACS_const@25": topk_hits(df, sc_cv["C_const"], "is_facs_enriched_nobaseline", 25),
-        })
-
-    # 3. External SARS-CoV-2 (Minervina n=2 + ImmuneCODE n=64 Jaccard-passing / 62 evaluable)
-    ext_all = list(data["minervina"]) + list(data["immunecode"])
-    ext_alphas = []
-    ext_dfs = []
-    for rec in ext_all:
-        df = rec["df"]
-        sc = score_prop1_components(df, mod_yf)
-        sc_loo = score_prop1_components(df, mod_yf, loo=True)
-        is_low = bool(rec.get("low_responder", False))
-        set_tag = "ext66" if is_low else "ext66|ext64|pub79"
-        ext_alphas.append(sc["alpha_R"])
-        ext_dfs.append((rec, df, is_low))
-
-        rows.append({
-            "cohort": rec["cohort"], "donor": rec["donor"], "cluster": f"{rec['cohort']}_{rec['donor']}",
-            "sets": set_tag, "omega": float(df["omega_ceiling"].iloc[0]),
-            "alpha_R": sc["alpha_R"],
-            "A_abund@25": topk_hits(df, df["f_core"], "is_positive", 25),
-            "A_abund@50": topk_hits(df, df["f_core"], "is_positive", 50),
-            "A_refstd@25": topk_hits(df, df["z_core"], "is_positive", 25),
-            "A_refstd@50": topk_hits(df, df["z_core"], "is_positive", 50),
-            "B_curv@25": topk_hits(df, sc["B_curv"], "is_positive", 25),
-            "B_curv@50": topk_hits(df, sc["B_curv"], "is_positive", 50),
-            "C_const@25": topk_hits(df, sc["C_const"], "is_positive", 25),
-            "C_const@50": topk_hits(df, sc["C_const"], "is_positive", 50),
-            "D_prop1@25": topk_hits(df, sc["D_full"], "is_positive", 25),
-            "D_prop1@50": topk_hits(df, sc["D_full"], "is_positive", 50),
-            "D_loo@25": topk_hits(df, sc_loo["D_full"], "is_positive", 25),
-            "D_loo@50": topk_hits(df, sc_loo["D_full"], "is_positive", 50),
-            "MIRA_ab@25": topk_hits(df, df["f_core"], "is_sars2_mira", 25),
-            "MIRA_ab@50": topk_hits(df, df["f_core"], "is_sars2_mira", 50),
-            "MIRA_D@25": topk_hits(df, sc["D_full"], "is_sars2_mira", 25),
-            "MIRA_D@50": topk_hits(df, sc["D_full"], "is_sars2_mira", 50),
-        })
-
-    # Shuffled-alpha_R control (20 within-cohort donor permutations across external 64 patients)
-    rng = np.random.default_rng(RNG_SEED)
-    ext64_recs = [(r, d, a) for (r, d, low), a in zip(ext_dfs, ext_alphas) if not low]
-    shuf_totals_25, shuf_totals_50 = [], []
-    by_coh = {}
-    for idx_i, (r, _, _) in enumerate(ext64_recs):
-        by_coh.setdefault(r["cohort"], []).append(idx_i)
-    for _ in range(N_PERM):
-        t25, t50 = 0, 0
-        for coh, idxs in by_coh.items():
-            perm_a = rng.permutation([ext64_recs[i][2] for i in idxs])
-            for i_orig, a_shuf in zip(idxs, perm_a):
-                df = ext64_recs[i_orig][1]
-                sc_s = score_prop1_components(df, mod_yf, override_alpha=float(a_shuf))
-                t25 += topk_hits(df, sc_s["D_full"], "is_positive", 25)
-                t50 += topk_hits(df, sc_s["D_full"], "is_positive", 50)
-        shuf_totals_25.append(t25)
-        shuf_totals_50.append(t50)
-
-    df_hits = pd.DataFrame(rows)
-    df_hits.to_csv(OUT_DIR / f"prop1_per_donor_hits_{unit_name}.csv", index=False)
-
-    # Compute summary & paired tests on ext64, yf15, pub79
-    ext64 = df_hits[df_hits["sets"].str.contains("ext64")].copy()
-    yf15 = df_hits[df_hits["sets"].str.contains("yf15")].copy()
-    pub79 = df_hits[df_hits["sets"].str.contains("pub79")].copy()
-
-    def _paired(sub, col_a, col_b):
-        diff = sub[col_a].to_numpy() - sub[col_b].to_numpy()
-        wins = int((diff > 0).sum())
-        losses = int((diff < 0).sum())
-        p = float(wilcoxon(diff).pvalue) if (diff != 0).any() else float("nan")
-        return int(sub[col_a].sum()), int(sub[col_b].sum()), int(diff.sum()), wins, losses, p
-
-    p_rows = []
-    for sname, sub in [("ext64", ext64), ("yf15", yf15), ("pub79", pub79)]:
-        for b in (25, 50):
-            for ca, cb in [(f"D_prop1@{b}", f"A_abund@{b}"), (f"D_prop1@{b}", f"C_const@{b}"), (f"D_prop1@{b}", f"B_curv@{b}"), (f"D_loo@{b}", f"C_const@{b}")]:
-                sa, sb, dsum, w, l, pv = _paired(sub, ca, cb)
-                p_rows.append({"set": sname, "budget": b, "model_a": ca, "model_b": cb,
-                               "hits_a": sa, "hits_b": sb, "delta": dsum, "wins": w, "losses": l, "p_two_sided": pv})
-    df_paired = pd.DataFrame(p_rows)
-    df_paired.to_csv(OUT_DIR / f"prop1_ablation_paired_tests_{unit_name}.csv", index=False)
-
-    # Bootstrap 95% CIs on ext64 models
-    abl_rows = []
-    for mcol in ["A_abund", "A_refstd", "B_curv", "C_const", "D_prop1", "D_loo"]:
-        lo25, hi25 = cluster_boot_ci(ext64[f"{mcol}@25"].to_numpy(), ext64["cluster"].to_numpy(), 25, rng)
-        lo50, hi50 = cluster_boot_ci(ext64[f"{mcol}@50"].to_numpy(), ext64["cluster"].to_numpy(), 50, rng)
-        abl_rows.append({
-            "model": mcol,
-            "hits25": int(ext64[f"{mcol}@25"].sum()),
-            "yield25_pct": 100.0 * ext64[f"{mcol}@25"].sum() / (25 * len(ext64)),
-            "ci25_lo": lo25, "ci25_hi": hi25,
-            "hits50": int(ext64[f"{mcol}@50"].sum()),
-            "yield50_pct": 100.0 * ext64[f"{mcol}@50"].sum() / (50 * len(ext64)),
-            "ci50_lo": lo50, "ci50_hi": hi50,
-        })
-    df_abl = pd.DataFrame(abl_rows)
-    df_abl.to_csv(OUT_DIR / f"prop1_ablation_summary_{unit_name}.csv", index=False)
-
-    # Save ALICE parity & DeWitt FACS & tertiles for primary subfamily unit
-    headline = {
-        "unit": unit_name,
-        "yf_mu": mod_yf["mu"],
-        "yf_sigma": mod_yf["sigma"],
-        "yf_med_alpha": mod_yf["med_alpha"],
-        "pog_y25_pct": 100.0 * df_hits[df_hits["cohort"] == "pogorelyy_yf"]["D_prop1@25"].sum() / 150.0,
-        "pog_xfer_y25_pct": 100.0 * df_hits[df_hits["cohort"] == "pogorelyy_yf"]["Xfer@25"].sum() / 150.0,
-        "dew_l_y25_pct": 100.0 * df_hits[df_hits["cohort"] == "dewitt_yf"]["D_prop1@25"].sum() / 225.0,
-        "dew_l_xfer_y25_pct": 100.0 * df_hits[df_hits["cohort"] == "dewitt_yf"]["Xfer@25"].sum() / 225.0,
-        "dew_facs_y25_pct": 100.0 * sum(r["FACS_D@25"] for r in dew_facs_rows) / 225.0,
-        "dew_facs_xfer_y25_pct": 100.0 * sum(r["FACS_xfer@25"] for r in dew_facs_rows) / 225.0,
-        "yf15_hits25": int(yf15["D_prop1@25"].sum()),
-        "ext64_ab25": int(ext64["A_abund@25"].sum()),
-        "ext64_const25": int(ext64["C_const@25"].sum()),
-        "ext64_shuf25_mean": float(np.mean(shuf_totals_25)),
-        "ext64_D25": int(ext64["D_prop1@25"].sum()),
-        "ext64_D_loo25": int(ext64["D_loo@25"].sum()),
-        "ext64_ab50": int(ext64["A_abund@50"].sum()),
-        "ext64_const50": int(ext64["C_const@50"].sum()),
-        "ext64_shuf50_mean": float(np.mean(shuf_totals_50)),
-        "ext64_D50": int(ext64["D_prop1@50"].sum()),
-        "ext64_mira_ab25": int(ext64["MIRA_ab@25"].sum()),
-        "ext64_mira_D25": int(ext64["MIRA_D@25"].sum()),
-        "ext64_mira_D50": int(ext64["MIRA_D@50"].sum()),
-        "pub79_ab25_pct": 100.0 * pub79["A_abund@25"].sum() / (25 * 79),
-        "pub79_D25_pct": 100.0 * pub79["D_prop1@25"].sum() / (25 * 79),
-        "pub79_ab50_hits": int(pub79["A_abund@50"].sum()),
-        "pub79_D50_hits": int(pub79["D_prop1@50"].sum()),
-        "minervina_D25_pct": 100.0 * ext64[ext64["cohort"] == "minervina_covid"]["D_prop1@25"].sum() / 50.0,
-        "minervina_mira50_pct": 100.0 * ext64[ext64["cohort"] == "minervina_covid"]["MIRA_D@50"].sum() / 100.0,
+def fit_models(data, folds):
+    pog, dew = data["pog"], data["dew"]
+    models = {
+        "pooled": fit_prop1_bayes([*pog.values(), *dew.values()]),
+        "from_dew": fit_prop1_bayes(dew.values()),
+        "from_pog": fit_prop1_bayes(pog.values()),
     }
+    for outer, inner in folds.items():
+        if outer in dew:
+            train = [*pog.values(), *inner.values()]
+        else:
+            train = [*inner.values(), *dew.values()]
+        models[outer] = fit_prop1_bayes(train)
+    return models
 
-    if unit_name == "subfamily":
-        pd.DataFrame(alice_rows).to_csv(OUT_DIR / "prop1_alice_native_parity.csv", index=False)
-        pd.DataFrame(dew_facs_rows).to_csv(OUT_DIR / "prop1_dewitt_facs.csv", index=False)
 
-        # Omega tertiles across all 79 donors
-        pub79["tertile"] = pd.qcut(pub79["omega"], q=3, labels=["T1_low", "T2_mid", "T3_high"])
-        pub79["ab_y25"] = 100.0 * pub79["A_abund@25"] / 25.0
-        pub79["d_y25"] = 100.0 * pub79["D_prop1@25"] / 25.0
-        pub79["fg25"] = (pub79["d_y25"] + 1.0) / (pub79["ab_y25"] + 1.0)
-        tert = pub79.groupby("tertile", observed=False)[["ab_y25", "d_y25", "fg25"]].mean().reset_index()
-        tert.to_csv(OUT_DIR / "prop1_tertile_summary.csv", index=False)
+def signed_ranks(diff, exact=False):
+    """Exact conditional sign-flips for small clustered tests, asymptotic tie-corrected otherwise."""
+    from scipy.stats import rankdata
 
-        # Print ALICE parity summary
-        adf = pd.DataFrame(alice_rows)
-        for al in ("basic", "abundance"):
-            s = adf[adf["alice"] == al]
-            print(f"  ALICE parity [{al}]: calls={s['native_calls'].sum()}, ALICE={s['alice_hits'].sum()} ({100*s['alice_hits'].sum()/s['native_calls'].sum():.2f}%), "
-                  f"Prop1={s['prop1_hits_at_B'].sum()} ({100*s['prop1_hits_at_B'].sum()/s['native_calls'].sum():.2f}%)")
-        print("  Omega tertiles:\n", tert.to_string(index=False))
+    nz = np.asarray(diff)[np.asarray(diff) != 0]
+    if not len(nz):
+        return 1.0, 1.0
+    if exact:
+        ranks = np.rint(2 * rankdata(np.abs(nz))).astype(int)
+        sums = np.array([0])
+        for rank in ranks:
+            sums = np.concatenate([sums, sums + rank])
+        obs = ranks[nz > 0].sum()
+        greater = (sums >= obs).mean()
+        return min(1.0, 2 * min(greater, (sums <= obs).mean())), greater
+    return tuple(
+        float(wilcoxon(nz, alternative=alt, method="approx", correction=False).pvalue)
+        for alt in ("two-sided", "greater")
+    )
 
-    print(f"  Headline [{unit_name}]: YF15={headline['yf15_hits25']}/375 (Pog={headline['pog_y25_pct']:.2f}%, DeW_L={headline['dew_l_y25_pct']:.2f}%, DeW_FACS={headline['dew_facs_y25_pct']:.2f}%)")
-    print(f"  EXT64@25: Abund={headline['ext64_ab25']} | Const={headline['ext64_const25']} | Shuf={headline['ext64_shuf25_mean']:.2f} | Prop1={headline['ext64_D25']} | LOO={headline['ext64_D_loo25']} | MIRA={headline['ext64_mira_D25']}")
-    print(f"  EXT64@50: Abund={headline['ext64_ab50']} | Const={headline['ext64_const50']} | Shuf={headline['ext64_shuf50_mean']:.2f} | Prop1={headline['ext64_D50']}")
+
+def model_hits(unit, data, models):
+    rows, alice, native, s1, dew_sorts, hpv, thresholds = [], [], [], [], [], [], []
+    for cohort, recs in (
+        ("pogorelyy_yf", data["pog"].values()),
+        ("dewitt_yf", data["dew"].values()),
+        ("external", data["external"]),
+        ("hpv", data.get("hpv", [])),
+    ):
+        for r in recs:
+            df = r["df"]
+            yf = cohort in ("pogorelyy_yf", "dewitt_yf")
+            model = models[r["family"]] if yf else models["pooled"]
+            comp = score_prop1_components(df, model)
+            scores = {
+                "A_abund": df.f_core,
+                "A_refstd": df.z_core,
+                "A_const": comp["A_const"],
+                "B_donor": comp["B_donor"],
+                "C_const": comp["C_const"],
+                "D_prop1": comp["D_full"],
+                "D_loo": score_prop1_components(df, model, loo=True)["D_full"],
+            }
+            if yf:
+                transfer = "from_dew" if cohort == "pogorelyy_yf" else "from_pog"
+                scores["Xfer"] = score_prop1_components(df, models[transfer])["D_full"]
+            orders = {m: np.lexsort((df.canon_key, -df.f_core, -np.asarray(sc))) for m, sc in scores.items()}
+
+            def hits(method, label, k):
+                return int(df[label].to_numpy()[orders[method][:k]].sum())
+
+            if cohort == "hpv":
+                for lab in ("is_pos", "is_tet_presence2"):
+                    for m in ("A_abund", "C_const", "D_prop1"):
+                        hpv.append(
+                            dict(
+                                sample=r["sample"],
+                                patient=r["patient"],
+                                total_cells_N=r["total_cells_N"],
+                                nonsingleton_clones=r["n_full"],
+                                barcode_rule=r["barcode_rule"],
+                                multi_trb_scored=r["multi_trb_scored"],
+                                multi_trb_sort=r["multi_trb_sort"],
+                                label=lab,
+                                n_label_positive=r["counts"][lab],
+                                method=m,
+                                **{f"hits@{k}": hits(m, lab, k) for k in (25, 50)},
+                            )
+                        )
+                continue
+            donor = r["donor"]
+            cluster = (("pog_" if cohort == "pogorelyy_yf" else "dew_") + r["family"]) if yf else donor
+            row = dict(
+                cohort=r.get("cohort", cohort),
+                donor=donor,
+                cluster=cluster,
+                sets="yf15|pub79" if yf else ("ext66" if r["low_responder"] else "ext66|ext64|pub79"),
+                omega=df.omega_ceiling.iloc[0],
+                alpha_R=comp["alpha_R"],
+            )
+            for m in scores:
+                for k in (25, 50):
+                    row[f"{m}@{k}"] = hits(m, "is_positive", k)
+            for lab, prefix in (
+                [("is_vdjdb_yf", "VDJdb")]
+                if yf
+                else [("is_sars2_mira", "MIRA"), ("is_sars2_mira_dextramer", "MIRA_dextramer")]
+            ):
+                for m, tag in (("A_abund", "ab"), ("D_prop1", "D")):
+                    for k in (25, 50):
+                        row[f"{prefix}_{tag}@{k}"] = hits(m, lab, k)
+            rows.append(row)
+            if unit != "subfamily" or not yf:
+                continue
+            if cohort == "pogorelyy_yf":
+                for threshold, lab in ((16, "positive16"), (32, "is_positive")):
+                    for m in scores:
+                        thresholds.append(
+                            dict(
+                                donor=donor,
+                                fold=threshold,
+                                method=m,
+                                source_positives=r[f"source{threshold}"],
+                                candidate_positives=r["counts"][lab],
+                                **{f"hits@{k}": hits(m, lab, k) for k in (25, 50)},
+                            )
+                        )
+                for kind in ("basic", "abundance"):
+                    name = "alice_" + kind
+                    raw = df["score_" + name].to_numpy()
+                    for eligible in ("bundled", "shared1500"):
+                        eligible_scores = (
+                            raw if eligible == "bundled" else np.where(df.eligible_1500, raw, -np.inf)
+                        )
+                        order = np.lexsort((df.canon_key, -df.f_core, -eligible_scores))
+                        if eligible == "bundled":
+                            orders[name] = order
+                        for k in (25, 50, 100, 200):
+                            alice.append(
+                                dict(
+                                    donor=donor,
+                                    method=name,
+                                    eligibility=eligible,
+                                    budget=k,
+                                    hits=int(df.is_positive.to_numpy()[order[:k]].sum()),
+                                    positive_scores=int((raw[order[:k]] > 0).sum()),
+                                    D_hits=hits("D_prop1", "is_positive", k),
+                                )
+                            )
+                    calls = r["native"][kind]
+                    budget = calls["native_calls"]
+                    native.append(
+                        dict(
+                            donor=donor,
+                            alice=kind,
+                            **calls,
+                            prop1_hits_at_B=hits("D_prop1", "is_positive", budget),
+                            abund_hits_at_B=hits("A_abund", "is_positive", budget),
+                        )
+                    )
+            labels = r.get("sort_labels", [])
+            for lab in labels:
+                for m in orders:
+                    record = dict(
+                        label=lab,
+                        donor=donor,
+                        n_label_positive_candidates=r["counts"][lab],
+                        method="D_xfer" if m == "Xfer" else m,
+                        **{f"hits@{k}": hits(m, lab, k) for k in (25, 50)},
+                    )
+                    (s1 if donor == "S1" else dew_sorts).append(record)
+    if unit == "subfamily":
+        for name, table in (
+            ("alice_comparison", alice),
+            ("alice_native_parity", native),
+            ("s1_orthogonal_sorts", s1),
+            ("hpv_til", hpv),
+            ("threshold_sensitivity", thresholds),
+        ):
+            pd.DataFrame(table).to_csv(OUT_DIR / f"prop1_{name}.csv", index=False)
+        dw = pd.DataFrame(dew_sorts)
+        sens = dw.groupby(["label", "method"], as_index=False).agg(
+            n_donors=("donor", "size"),
+            **{c: (c, "sum") for c in ("n_label_positive_candidates", "hits@25", "hits@50")},
+        )
+        for k in (25, 50):
+            sens[f"yield@{k}_pct"] = 100 * sens[f"hits@{k}"] / (k * sens.n_donors)
+        sens.to_csv(OUT_DIR / "prop1_dewitt_denominator_sensitivity.csv", index=False)
+        wide = dw[dw.label == "is_facs_enriched_nobaseline"].pivot(
+            index="donor", columns="method", values="hits@25"
+        )
+        wide.rename(
+            columns={
+                "A_abund": "FACS_ab@25",
+                "D_xfer": "FACS_xfer@25",
+                "D_prop1": "FACS_D@25",
+                "C_const": "FACS_const@25",
+            }
+        ).to_csv(OUT_DIR / "prop1_dewitt_facs.csv")
+    return pd.DataFrame(rows)
+
+
+def shuffle_control(ext, model, n=2000):
+    rng = np.random.default_rng(RNG_SEED)
+    cohorts = {}
+    for r in ext:
+        if not r["low_responder"]:
+            cohorts.setdefault(r["cohort"], []).append(r)
+    lookup = {}
+    for cohort, records in cohorts.items():
+        arrays = []
+        for r in records:
+            df = r["df"].iloc[shortlist(r["df"], model["top_k_cand"])]
+            z = df.z_core.to_numpy()
+            u = z - z.min()
+            marks = (build_mark_matrix(df) - model["m_mu"]) / model["m_sd"] @ model["beta"][1:]
+            arrays.append(
+                (df, u, marks - 0.5 * ((z - model["mu"]) / model["sigma"]) ** 2, donor_tail_alpha(z))
+            )
+        pairs = np.zeros((len(arrays), len(arrays), 2), dtype=int)
+        for i, (df, u, base, _) in enumerate(arrays):
+            for j, (_, _, _, alpha) in enumerate(arrays):
+                order = np.lexsort((df.canon_key, -df.f_core, -(base + alpha * u)))[:50]
+                pos = df.is_positive.to_numpy()[order]
+                pairs[i, j] = [pos[:25].sum(), pos.sum()]
+        lookup[cohort] = pairs
+    ids = [r["donor"] for group in cohorts.values() for r in group]
+    hits = np.empty((n, len(ids), 2), dtype=int)
+    for b in range(n):
+        offset = 0
+        for pairs in lookup.values():
+            size = len(pairs)
+            hits[b, offset : offset + size] = pairs[np.arange(size), rng.permutation(size)]
+            offset += size
+    return ids, hits
+
+
+def evaluate(unit):
+    data, folds = load_inputs(unit)
+    models = fit_models(data, folds)
+    h = model_hits(unit, data, models)
+
+    def dump(x):
+        return x.tolist() if isinstance(x, np.ndarray) else x
+
+    (OUT_DIR / f"prop1_checkpoints_{unit}.json").write_text(json.dumps(models, default=dump, indent=2) + "\n")
+    ids, perms = shuffle_control(data["external"], models["pooled"])
+    totals = perms.sum(axis=1)
+    pd.DataFrame(totals, columns=["hits25", "hits50"]).rename_axis("permutation_zero_based").to_csv(
+        OUT_DIR / f"prop1_shuffles_{unit}.csv"
+    )
+    for j, k in enumerate((25, 50)):
+        h[f"shuffled_alpha@{k}"] = h.donor.map(dict(zip(ids, perms[:, :, j].mean(axis=0))))
+    h.to_csv(OUT_DIR / f"prop1_per_donor_hits_{unit}.csv", index=False)
+    tests, summary = [], []
+    ext = h[h.sets.str.contains("ext64")]
+    for name in ("ext64", "yf15", "pub79", "ext66"):
+        sub = h[h.sets.str.contains(name)]
+        for k in (25, 50):
+            for m in ("A_abund", "A_refstd", "A_const", "B_donor", "C_const", "D_prop1", "D_loo"):
+                values = sub[f"{m}@{k}"]
+                lo, hi = cluster_boot_ci(
+                    values.to_numpy(), sub.cluster.to_numpy(), k, np.random.default_rng(RNG_SEED)
+                )
+                summary.append(
+                    dict(
+                        set=name,
+                        model=m,
+                        budget=k,
+                        n_donors=len(sub),
+                        n_clusters=sub.cluster.nunique(),
+                        hits=int(values.sum()),
+                        yield_pct=100 * values.mean() / k,
+                        ci_lo=lo,
+                        ci_hi=hi,
+                    )
+                )
+            comparisons = [("D_prop1", m) for m in ("A_abund", "A_const", "B_donor", "C_const")]
+            comparisons.append(("D_loo", "C_const"))
+            if name == "ext64":
+                comparisons.append(("D_prop1", "shuffled_alpha"))
+            for a, b in comparisons:
+                sa, sb = sub[f"{a}@{k}"], sub[f"{b}@{k}"]
+                dif = (sa - sb).groupby(sub.cluster).sum().to_numpy()
+                p, pg = signed_ranks(dif, exact=name == "yf15")
+                ci_lo, ci_hi = cluster_boot_ci(
+                    (sa - sb).to_numpy(), sub.cluster.to_numpy(), k, np.random.default_rng(RNG_SEED)
+                )
+                tests.append(
+                    dict(
+                        set=name,
+                        budget=k,
+                        model_a=a,
+                        model_b=b,
+                        hits_a=sa.sum(),
+                        hits_b=sb.sum(),
+                        delta=dif.sum(),
+                        n_donors=len(sub),
+                        n_clusters=len(dif),
+                        wins=int((dif > 0).sum()),
+                        losses=int((dif < 0).sum()),
+                        ties=int((dif == 0).sum()),
+                        p_two_sided=p,
+                        p_one_sided_greater=pg,
+                        delta_yield_ci95_lo_pp=ci_lo,
+                        delta_yield_ci95_hi_pp=ci_hi,
+                    )
+                )
+    summary = pd.DataFrame(summary)
+    summary.to_csv(OUT_DIR / f"prop1_set_summary_{unit}.csv", index=False)
+    external_summary = summary[summary["set"] == "ext64"]
+    wide = external_summary.pivot(
+        index="model", columns="budget", values=["hits", "yield_pct", "ci_lo", "ci_hi"]
+    )
+    wide.columns = [
+        {"hits": f"hits{k}", "yield_pct": f"yield{k}_pct", "ci_lo": f"ci{k}_lo", "ci_hi": f"ci{k}_hi"}[label]
+        for label, k in wide.columns
+    ]
+    wide[["hits25", "hits50"]] = wide[["hits25", "hits50"]].astype(int)
+    wide.to_csv(OUT_DIR / f"prop1_ablation_summary_{unit}.csv")
+    pd.DataFrame(tests).to_csv(OUT_DIR / f"prop1_ablation_paired_tests_{unit}.csv", index=False)
+    headline = dict(
+        unit=unit,
+        yf_mu=models["pooled"]["mu"],
+        yf_sigma=models["pooled"]["sigma"],
+        yf_med_alpha=models["pooled"]["med_alpha"],
+        references=data["reference_sizes"],
+    )
+    for j, k in enumerate((25, 50)):
+        observed = ext[f"D_prop1@{k}"].sum()
+        headline.update(
+            {
+                f"ext64_D{k}": int(observed),
+                f"ext64_shuf{k}_mean20": totals[:20, j].mean(),
+                f"ext64_shuf{k}_mean2000": totals[:, j].mean(),
+                f"ext64_shuf{k}_mc_p": (1 + (totals[:, j] >= observed).sum()) / (1 + len(totals)),
+                f"yf15_hits{k}": int(h[h.sets.str.contains("yf15")][f"D_prop1@{k}"].sum()),
+            }
+        )
+    pub = h[h.sets.str.contains("pub79")]
+    for k in (25, 50):
+        for key, column in (
+            ("ab", "A_abund"),
+            ("const", "C_const"),
+            ("A_const", "A_const"),
+            ("B_donor", "B_donor"),
+            ("D_loo", "D_loo"),
+            ("mira_ab", "MIRA_ab"),
+            ("mira_D", "MIRA_D"),
+            ("mira_dextramer_ab", "MIRA_dextramer_ab"),
+            ("mira_dextramer_D", "MIRA_dextramer_D"),
+        ):
+            headline[f"ext64_{key}{k}"] = int(ext[f"{column}@{k}"].sum())
+        headline[f"ext64_shuf{k}_mean"] = headline[f"ext64_shuf{k}_mean20"]
+        for key, col in (("ab", "A_abund"), ("D", "D_prop1")):
+            headline[f"pub79_{key}{k}_pct"] = 100 * pub[f"{col}@{k}"].mean() / k
+            headline[f"pub79_{key}{k}_hits"] = int(pub[f"{col}@{k}"].sum())
+    for prefix, cohort in (("pog", "pogorelyy_yf"), ("dew_l", "dewitt_yf")):
+        for tag, column in (("", "D_prop1"), ("_xfer", "Xfer")):
+            headline[f"{prefix}{tag}_y25_pct"] = 4 * h.loc[h.cohort == cohort, f"{column}@25"].mean()
+    mnv = ext[ext.cohort == "minervina_covid"]
+    headline["minervina_D25_pct"] = 4 * mnv["D_prop1@25"].mean()
+    headline["minervina_mira50_pct"] = 2 * mnv["MIRA_D@50"].mean()
+    if unit == "subfamily":
+        dw = pd.read_csv(OUT_DIR / "prop1_dewitt_facs.csv")
+        headline["dew_facs_y25_pct"] = 4 * dw["FACS_D@25"].mean()
+        headline["dew_facs_xfer_y25_pct"] = 4 * dw["FACS_xfer@25"].mean()
+        extra_analyses(data, h, models)
     return headline
 
 
+def extra_analyses(data, h, models):
+    from scipy.stats import spearmanr
+    from scipy.stats import norm
+
+    pub = h[h.sets.str.contains("pub79")].copy()
+    ext = pub[pub.sets.str.contains("ext64")]
+    pub["tertile"] = pd.qcut(pub.omega, 3, labels=["T1_low", "T2_mid", "T3_high"])
+    pub["absolute_gain"] = 4 * (pub["D_prop1@25"] - pub["A_abund@25"])
+    results = []
+    for group, sub in pub.groupby("tertile", observed=True):
+        a, d = sub["A_abund@25"], sub["D_prop1@25"]
+        results.append(
+            dict(
+                tertile=group,
+                n=len(a),
+                zero_abundance=int(a.eq(0).sum()),
+                ab_hits=a.sum(),
+                d_hits=d.sum(),
+                ab_y25=4 * a.mean(),
+                c_y25=4 * sub["C_const@25"].mean(),
+                d_y25=4 * d.mean(),
+                gain_pp=4 * (d - a).mean(),
+                mean_ratio_plus_1pp=((4 * d + 1) / (4 * a + 1)).mean(),
+                mean_ratio_plus_1hit=((d + 1) / (a + 1)).mean(),
+                pooled_ratio=d.sum() / a.sum(),
+            )
+        )
+    pd.DataFrame(results).to_csv(OUT_DIR / "prop1_tertile_summary.csv", index=False)
+    correlations = []
+    for group, sub in (("pub79", pub), ("ext64", ext)):
+        r, p = spearmanr(sub.omega, sub.alpha_R)
+        correlations.append(dict(set=group, contrast="alpha vs omega", estimate=r, p=p))
+    r, p = spearmanr(pub.omega, pub.absolute_gain)
+    correlations.append(dict(set="pub79", contrast="gain vs omega (Spearman)", estimate=r, p=p))
+    X = np.column_stack([np.ones(len(pub)), pub.omega, pd.get_dummies(pub.cohort, drop_first=True)])
+    inv = np.linalg.inv(X.T @ X)
+    beta = inv @ X.T @ pub.absolute_gain.to_numpy()
+    leverage = np.einsum("ij,jk,ik->i", X, inv, X)
+    residual = (pub.absolute_gain.to_numpy() - X @ beta) / (1 - leverage)
+    covariance = inv @ ((X * residual[:, None]).T @ (X * residual[:, None])) @ inv
+    correlations.append(
+        dict(
+            set="pub79",
+            contrast="gain vs omega (cohort-adjusted HC3)",
+            estimate=beta[1],
+            p=2 * norm.sf(abs(beta[1]) / np.sqrt(covariance[1, 1])),
+        )
+    )
+    pd.DataFrame(correlations).to_csv(OUT_DIR / "prop1_correlations.csv", index=False)
+    configs = [("primary", 1500, 1, 10, False)] + [
+        ("cutoff", k, 1, 10, False) for k in (750, 1000, 2000, 3000)
+    ]
+    configs += [("prior", 1500, p, 10, False) for p in (0, 0.25, 4)] + [
+        ("penalty", 1500, 1, l, False) for l in (1, 100)
+    ]
+    configs += [("constant-offset refit", 1500, 1, 10, True)]
+    train = [*data["pog"].values(), *data["dew"].values()]
+    sensitivities = []
+    for what, k, prior, l2, constant in configs:
+        model = fit_prop1_bayes(train, k, l2, prior, constant)
+        diffs = {25: [], 50: []}
+        for rec in data["external"]:
+            if rec["low_responder"]:
+                continue
+            df = rec["df"]
+            sc = score_prop1_components(df, model)
+            d = score_prop1_components(df, models["pooled"])["D_full"] if constant else sc["D_full"]
+            for budget in diffs:
+                diffs[budget].append([topk_hits(df, x, k=budget) for x in (sc["C_const"], d)])
+        for budget, pairs in diffs.items():
+            c, d = np.array(pairs).T
+            p, pg = signed_ranks(d - c)
+            sensitivities.append(
+                dict(
+                    variant=what,
+                    cutoff=k,
+                    prior_precision=prior,
+                    l2=l2,
+                    budget=budget,
+                    mu=model["mu"],
+                    sigma=model["sigma"],
+                    burst_converged=model["burst_converged"],
+                    burst_message=model["burst_message"],
+                    C_hits=c.sum(),
+                    D_hits=d.sum(),
+                    p_two_sided=p,
+                    p_one_sided_greater=pg,
+                )
+            )
+    pd.DataFrame(sensitivities).to_csv(OUT_DIR / "prop1_hyperparameter_sensitivity.csv", index=False)
+
+
 def main():
-    all_h = {}
-    for uname in ("subfamily", "omer", "exact"):
-        all_h[uname] = eval_unit(uname, AUD_DIR / f"features_{uname}.pkl")
-    with open(OUT_DIR / "prop1_headline.json", "w") as f:
-        json.dump(all_h, f, indent=2)
-    print(f"\nSaved all Prop1-Bayes tables to {OUT_DIR}")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--unit", choices=["subfamily", "omer", "exact"])
+    args = parser.parse_args()
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
+    for unit in [args.unit] if args.unit else ["subfamily", "omer", "exact"]:
+        headline = evaluate(unit)
+        (OUT_DIR / f"prop1_headline_{unit}.json").write_text(json.dumps(headline, indent=2) + "\n")
+    units = ("subfamily", "omer", "exact")
+    if all((OUT_DIR / f"prop1_headline_{u}.json").exists() for u in units):
+        all_h = {u: json.loads((OUT_DIR / f"prop1_headline_{u}.json").read_text()) for u in units}
+        (OUT_DIR / "prop1_headline.json").write_text(json.dumps(all_h, indent=2) + "\n")
 
 
 if __name__ == "__main__":

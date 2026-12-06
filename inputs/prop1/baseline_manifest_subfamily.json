@@ -1,0 +1,1358 @@
+[
+ {
+  "unit": "subfamily",
+  "cohort": "pog",
+  "outer": "P",
+  "training_donor": "Q1",
+  "training_family": "Q",
+  "reference_libraries": [
+   "S1_pre0_rep1",
+   "S1_pre0_rep2",
+   "S1_0_rep1",
+   "S1_0_rep2",
+   "S2_pre0_rep1",
+   "S2_pre0_rep2",
+   "S2_0_rep1",
+   "S2_0_rep2"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "pog",
+  "outer": "P",
+  "training_donor": "Q2",
+  "training_family": "Q",
+  "reference_libraries": [
+   "S1_pre0_rep1",
+   "S1_pre0_rep2",
+   "S1_0_rep1",
+   "S1_0_rep2",
+   "S2_pre0_rep1",
+   "S2_pre0_rep2",
+   "S2_0_rep1",
+   "S2_0_rep2"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "pog",
+  "outer": "P",
+  "training_donor": "S1",
+  "training_family": "S",
+  "reference_libraries": [
+   "Q1_pre0_rep1",
+   "Q1_pre0_rep2",
+   "Q1_0_rep1",
+   "Q1_0_rep2",
+   "Q2_pre0_rep1",
+   "Q2_pre0_rep2",
+   "Q2_0_rep1",
+   "Q2_0_rep2"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "pog",
+  "outer": "P",
+  "training_donor": "S2",
+  "training_family": "S",
+  "reference_libraries": [
+   "Q1_pre0_rep1",
+   "Q1_pre0_rep2",
+   "Q1_0_rep1",
+   "Q1_0_rep2",
+   "Q2_pre0_rep1",
+   "Q2_pre0_rep2",
+   "Q2_0_rep1",
+   "Q2_0_rep2"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "pog",
+  "outer": "Q",
+  "training_donor": "P1",
+  "training_family": "P",
+  "reference_libraries": [
+   "S1_pre0_rep1",
+   "S1_pre0_rep2",
+   "S1_0_rep1",
+   "S1_0_rep2",
+   "S2_pre0_rep1",
+   "S2_pre0_rep2",
+   "S2_0_rep1",
+   "S2_0_rep2"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "pog",
+  "outer": "Q",
+  "training_donor": "P2",
+  "training_family": "P",
+  "reference_libraries": [
+   "S1_pre0_rep1",
+   "S1_pre0_rep2",
+   "S1_0_rep1",
+   "S1_0_rep2",
+   "S2_pre0_rep1",
+   "S2_pre0_rep2",
+   "S2_0_rep1",
+   "S2_0_rep2"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "pog",
+  "outer": "Q",
+  "training_donor": "S1",
+  "training_family": "S",
+  "reference_libraries": [
+   "P1_pre0_rep1",
+   "P1_pre0_rep2",
+   "P1_0_rep1",
+   "P1_0_rep2",
+   "P2_pre0_rep1",
+   "P2_pre0_rep2",
+   "P2_0_rep1",
+   "P2_0_rep2"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "pog",
+  "outer": "Q",
+  "training_donor": "S2",
+  "training_family": "S",
+  "reference_libraries": [
+   "P1_pre0_rep1",
+   "P1_pre0_rep2",
+   "P1_0_rep1",
+   "P1_0_rep2",
+   "P2_pre0_rep1",
+   "P2_pre0_rep2",
+   "P2_0_rep1",
+   "P2_0_rep2"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "pog",
+  "outer": "S",
+  "training_donor": "P1",
+  "training_family": "P",
+  "reference_libraries": [
+   "Q1_pre0_rep1",
+   "Q1_pre0_rep2",
+   "Q1_0_rep1",
+   "Q1_0_rep2",
+   "Q2_pre0_rep1",
+   "Q2_pre0_rep2",
+   "Q2_0_rep1",
+   "Q2_0_rep2"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "pog",
+  "outer": "S",
+  "training_donor": "P2",
+  "training_family": "P",
+  "reference_libraries": [
+   "Q1_pre0_rep1",
+   "Q1_pre0_rep2",
+   "Q1_0_rep1",
+   "Q1_0_rep2",
+   "Q2_pre0_rep1",
+   "Q2_pre0_rep2",
+   "Q2_0_rep1",
+   "Q2_0_rep2"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "pog",
+  "outer": "S",
+  "training_donor": "Q1",
+  "training_family": "Q",
+  "reference_libraries": [
+   "P1_pre0_rep1",
+   "P1_pre0_rep2",
+   "P1_0_rep1",
+   "P1_0_rep2",
+   "P2_pre0_rep1",
+   "P2_pre0_rep2",
+   "P2_0_rep1",
+   "P2_0_rep2"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "pog",
+  "outer": "S",
+  "training_donor": "Q2",
+  "training_family": "Q",
+  "reference_libraries": [
+   "P1_pre0_rep1",
+   "P1_pre0_rep2",
+   "P1_0_rep1",
+   "P1_0_rep2",
+   "P2_pre0_rep1",
+   "P2_pre0_rep2",
+   "P2_0_rep1",
+   "P2_0_rep2"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject01",
+  "training_donor": "Subject02",
+  "training_family": "Subject02",
+  "reference_libraries": [
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject01",
+  "training_donor": "Subject03",
+  "training_family": "Subject03",
+  "reference_libraries": [
+   "Subject02_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject01",
+  "training_donor": "Subject04",
+  "training_family": "Subject04",
+  "reference_libraries": [
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject01",
+  "training_donor": "Subject05",
+  "training_family": "Subject05",
+  "reference_libraries": [
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject01",
+  "training_donor": "Subject06",
+  "training_family": "Subject06",
+  "reference_libraries": [
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject01",
+  "training_donor": "Subject07",
+  "training_family": "Subject07",
+  "reference_libraries": [
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject01",
+  "training_donor": "Subject08",
+  "training_family": "Subject08",
+  "reference_libraries": [
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject01",
+  "training_donor": "Subject09",
+  "training_family": "Subject09",
+  "reference_libraries": [
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject02",
+  "training_donor": "Subject01",
+  "training_family": "Subject01",
+  "reference_libraries": [
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject02",
+  "training_donor": "Subject03",
+  "training_family": "Subject03",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject02",
+  "training_donor": "Subject04",
+  "training_family": "Subject04",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject02",
+  "training_donor": "Subject05",
+  "training_family": "Subject05",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject02",
+  "training_donor": "Subject06",
+  "training_family": "Subject06",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject02",
+  "training_donor": "Subject07",
+  "training_family": "Subject07",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject02",
+  "training_donor": "Subject08",
+  "training_family": "Subject08",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject02",
+  "training_donor": "Subject09",
+  "training_family": "Subject09",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject03",
+  "training_donor": "Subject01",
+  "training_family": "Subject01",
+  "reference_libraries": [
+   "Subject02_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject03",
+  "training_donor": "Subject02",
+  "training_family": "Subject02",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject03",
+  "training_donor": "Subject04",
+  "training_family": "Subject04",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject03",
+  "training_donor": "Subject05",
+  "training_family": "Subject05",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject03",
+  "training_donor": "Subject06",
+  "training_family": "Subject06",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject03",
+  "training_donor": "Subject07",
+  "training_family": "Subject07",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject03",
+  "training_donor": "Subject08",
+  "training_family": "Subject08",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject03",
+  "training_donor": "Subject09",
+  "training_family": "Subject09",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject04",
+  "training_donor": "Subject01",
+  "training_family": "Subject01",
+  "reference_libraries": [
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject04",
+  "training_donor": "Subject02",
+  "training_family": "Subject02",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject04",
+  "training_donor": "Subject03",
+  "training_family": "Subject03",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject04",
+  "training_donor": "Subject05",
+  "training_family": "Subject05",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject04",
+  "training_donor": "Subject06",
+  "training_family": "Subject06",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject04",
+  "training_donor": "Subject07",
+  "training_family": "Subject07",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject04",
+  "training_donor": "Subject08",
+  "training_family": "Subject08",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject04",
+  "training_donor": "Subject09",
+  "training_family": "Subject09",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject05",
+  "training_donor": "Subject01",
+  "training_family": "Subject01",
+  "reference_libraries": [
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject05",
+  "training_donor": "Subject02",
+  "training_family": "Subject02",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject05",
+  "training_donor": "Subject03",
+  "training_family": "Subject03",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject05",
+  "training_donor": "Subject04",
+  "training_family": "Subject04",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject05",
+  "training_donor": "Subject06",
+  "training_family": "Subject06",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject05",
+  "training_donor": "Subject07",
+  "training_family": "Subject07",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject05",
+  "training_donor": "Subject08",
+  "training_family": "Subject08",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject05",
+  "training_donor": "Subject09",
+  "training_family": "Subject09",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject06",
+  "training_donor": "Subject01",
+  "training_family": "Subject01",
+  "reference_libraries": [
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject06",
+  "training_donor": "Subject02",
+  "training_family": "Subject02",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject06",
+  "training_donor": "Subject03",
+  "training_family": "Subject03",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject06",
+  "training_donor": "Subject04",
+  "training_family": "Subject04",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject06",
+  "training_donor": "Subject05",
+  "training_family": "Subject05",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject06",
+  "training_donor": "Subject07",
+  "training_family": "Subject07",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject06",
+  "training_donor": "Subject08",
+  "training_family": "Subject08",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject06",
+  "training_donor": "Subject09",
+  "training_family": "Subject09",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject07",
+  "training_donor": "Subject01",
+  "training_family": "Subject01",
+  "reference_libraries": [
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject07",
+  "training_donor": "Subject02",
+  "training_family": "Subject02",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject07",
+  "training_donor": "Subject03",
+  "training_family": "Subject03",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject07",
+  "training_donor": "Subject04",
+  "training_family": "Subject04",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject07",
+  "training_donor": "Subject05",
+  "training_family": "Subject05",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject07",
+  "training_donor": "Subject06",
+  "training_family": "Subject06",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject08_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject07",
+  "training_donor": "Subject08",
+  "training_family": "Subject08",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject07",
+  "training_donor": "Subject09",
+  "training_family": "Subject09",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject08_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject08",
+  "training_donor": "Subject01",
+  "training_family": "Subject01",
+  "reference_libraries": [
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject08",
+  "training_donor": "Subject02",
+  "training_family": "Subject02",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject08",
+  "training_donor": "Subject03",
+  "training_family": "Subject03",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject08",
+  "training_donor": "Subject04",
+  "training_family": "Subject04",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject08",
+  "training_donor": "Subject05",
+  "training_family": "Subject05",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject08",
+  "training_donor": "Subject06",
+  "training_family": "Subject06",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject08",
+  "training_donor": "Subject07",
+  "training_family": "Subject07",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject09_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject08",
+  "training_donor": "Subject09",
+  "training_family": "Subject09",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject09",
+  "training_donor": "Subject01",
+  "training_family": "Subject01",
+  "reference_libraries": [
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject09",
+  "training_donor": "Subject02",
+  "training_family": "Subject02",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject09",
+  "training_donor": "Subject03",
+  "training_family": "Subject03",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject09",
+  "training_donor": "Subject04",
+  "training_family": "Subject04",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject09",
+  "training_donor": "Subject05",
+  "training_family": "Subject05",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject09",
+  "training_donor": "Subject06",
+  "training_family": "Subject06",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject07_pbmc_0",
+   "Subject08_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject09",
+  "training_donor": "Subject07",
+  "training_family": "Subject07",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject08_pbmc_0"
+  ]
+ },
+ {
+  "unit": "subfamily",
+  "cohort": "dew",
+  "outer": "Subject09",
+  "training_donor": "Subject08",
+  "training_family": "Subject08",
+  "reference_libraries": [
+   "Subject01_pbmc_0",
+   "Subject02_pbmc_0",
+   "Subject03_pbmc_0",
+   "Subject04_pbmc_0",
+   "Subject05_pbmc_0",
+   "Subject06_pbmc_0",
+   "Subject07_pbmc_0"
+  ]
+ }
+]

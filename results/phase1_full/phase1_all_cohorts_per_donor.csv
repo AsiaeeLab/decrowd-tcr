@@ -1,4 +1,4 @@
-cohort,mode,donor,age,omega_ceiling,apex25_share,n_positives,method,yield@25,eval_prec@25,yield@50,eval_prec@50,yield@100,eval_prec@100,yield@200,eval_prec@200,mira_hit_rate@50
+cohort,mode,donor,age,omega_ceiling,apex25_share,n_positives,method,yield@25,eval_prec@25,yield@50,eval_prec@50,yield@100,eval_prec@100,yield@200,eval_prec@200,archived_mira_plus_table_s3_hit_rate@50
 pogorelyy_yf,expanding_rep2,P1,21.5,-2.3525528938534204,0.2583169548675598,1288,Abundance_Rank,0.32,0.3333333333333333,0.34,0.3617021276595745,0.41,0.44086021505376344,0.435,0.4702702702702703,
 pogorelyy_yf,expanding_rep2,P1,21.5,-2.3525528938534204,0.2583169548675598,1288,M1_Ref_Stratum_Only,0.28,0.2916666666666667,0.38,0.40425531914893614,0.42,0.45161290322580644,0.46,0.5027322404371585,
 pogorelyy_yf,expanding_rep2,P1,21.5,-2.3525528938534204,0.2583169548675598,1288,M2_Pure_Wave_Only,0.0,0.0,0.0,0.0,0.08,0.16326530612244897,0.045,0.0967741935483871,

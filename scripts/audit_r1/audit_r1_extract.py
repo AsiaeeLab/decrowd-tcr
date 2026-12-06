@@ -55,7 +55,7 @@ from phase1_full_benchmark import (  # noqa: E402
     BC_DATA,
     attach_pure_wave_col,
     discover_immunecode_tasks,
-    load_sars2_known_epitopes,
+    load_sars2_references,
     read_vdj_dc2_canon,
 )
 
@@ -148,9 +148,9 @@ def finalize(feat: pd.DataFrame, k_core: int, extra_cols: list[str]) -> pd.DataF
     return feat[cols].copy()
 
 
-def freq_maps(df: pd.DataFrame):
+def freq_maps(df: pd.DataFrame, key="cdr3_nt"):
     tot = max(float(df["count"].sum()), 1.0)
-    g = df.groupby("cdr3_nt")["count"].sum()
+    g = df.groupby(key)["count"].sum()
     return g.to_dict(), g.div(tot).to_dict(), tot
 
 
@@ -179,11 +179,13 @@ def pog_worker(d: str) -> dict:
     ref_cal = build_reference_calibration(ref_tabs, healthy_idx)
     snap = read_migec_canon(inv[f"{d}_15_rep1"])
     feat, meta = extract_ceiling_features(snap, ref_cal, healthy_idx, chronic)
-    lbl = pd.read_csv(P1_RES / "e3_innovation" / "migec_labels" / d / "RR_nt_labels.csv.gz")
+    key = "canon_key" if MODE == "exact" else "cdr3_nt"
+    fname = "RR_nt_vj_labels.csv.gz" if MODE == "exact" else "RR_nt_labels.csv.gz"
+    lbl = pd.read_csv(P1_RES / "e3_innovation" / "migec_labels" / d / fname)
     pos_nt = set(lbl.loc[lbl["strict_positive"], "clonotype_key"])
     neg_nt = set(lbl.loc[lbl["posterior_no_expansion"] >= 0.95, "clonotype_key"])
-    feat["is_positive"] = feat["cdr3_nt"].isin(pos_nt)
-    feat["label"] = np.where(feat["is_positive"], 1.0, np.where(feat["cdr3_nt"].isin(neg_nt), 0.0, np.nan))
+    feat["is_positive"] = feat[key].isin(pos_nt)
+    feat["label"] = np.where(feat["is_positive"], 1.0, np.where(feat[key].isin(neg_nt), 0.0, np.nan))
     feat["is_vdjdb_yf"] = feat["cdr3_aa"].isin(_yf_vdjdb_aa())
     extra = ["is_positive", "label", "is_vdjdb_yf"]
 
@@ -256,10 +258,11 @@ def dew_worker(s: str) -> dict:
     ref_cal = build_reference_calibration([read_dewitt_canon(paths[s2]["pbmc_0"]) for s2 in subjects if s2 != s], healthy_idx)
     tabs = {k: read_dewitt_canon(p) for k, p in paths[s].items()}
     feat, meta = extract_ceiling_features(tabs["pbmc_14"], ref_cal, healthy_idx, chronic)
-    ac, af, _ = freq_maps(tabs["act_14"])
-    _, p0f, _ = freq_maps(tabs["pbmc_0"])
-    _, m0f, _ = freq_maps(tabs["mem_0"])
-    nts = feat["cdr3_nt"]
+    key = "canon_key" if MODE == "exact" else "cdr3_nt"
+    ac, af, _ = freq_maps(tabs["act_14"], key)
+    _, p0f, _ = freq_maps(tabs["pbmc_0"], key)
+    _, m0f, _ = freq_maps(tabs["mem_0"], key)
+    nts = feat[key]
     ca = nts.map(ac).fillna(0).to_numpy()
     fa = nts.map(af).fillna(0.0).to_numpy()
     fp0 = nts.map(p0f).fillna(0.0).to_numpy()
@@ -282,7 +285,7 @@ def dew_worker(s: str) -> dict:
 def minervina_worker(_: int = 0) -> list:
     healthy_idx = load_healthy335_index()
     chronic = load_vdjdb_chronic()
-    sars2 = load_sars2_known_epitopes()
+    sars2 = load_sars2_references()
     inv = _inventory()
     pre_cal = build_reference_calibration(
         [read_migec_canon(inv[f"{d2}_{tp}_rep{rp}"]) for d2 in POG_DONORS for tp in ("pre0", "0") for rp in (1, 2)], healthy_idx)
@@ -294,12 +297,13 @@ def minervina_worker(_: int = 0) -> list:
         pre19 = read_covid_canon(cov / f"{d}_F1_2019_beta.txt.gz")
         pre18 = read_covid_canon(cov / f"{d}_F1_2018_beta.txt.gz")
         feat, meta = extract_ceiling_features(d15_1, pre_cal, healthy_idx, chronic)
-        cr2, fr2, _ = freq_maps(d15_2)
-        _, f19, p19_t = freq_maps(pre19)
-        _, f18, _ = freq_maps(pre18)
+        key = "canon_key" if MODE == "exact" else "cdr3_nt"
+        cr2, fr2, _ = freq_maps(d15_2, key)
+        _, f19, p19_t = freq_maps(pre19, key)
+        _, f18, _ = freq_maps(pre18, key)
         p19c = compute_core_ceiling_metrics(pre19)
-        fc19 = pre19.groupby("cdr3_nt")["count"].sum().div(max(p19c["core_denom"], 1.0)).to_dict()
-        nts = feat["cdr3_nt"]
+        fc19 = pre19.groupby(key)["count"].sum().div(max(p19c["core_denom"], 1.0)).to_dict()
+        nts = feat[key]
         fr2_a = nts.map(fr2).fillna(0.0).to_numpy()
         cr2_a = nts.map(cr2).fillna(0).to_numpy()
         fp_a = np.maximum(nts.map(f18).fillna(0.0).to_numpy(), nts.map(f19).fillna(0.0).to_numpy())
@@ -308,14 +312,16 @@ def minervina_worker(_: int = 0) -> list:
         is_byst = (fc_a >= 2e-4) & (~is_pos)
         feat["is_positive"] = is_pos
         feat["label"] = np.where(is_pos, 1.0, np.where(is_byst, 0.0, np.nan))
-        feat["is_sars2_mira"] = feat["cdr3_aa"].isin(sars2)
+        mira, dex = sars2
+        feat["is_sars2_mira"] = feat["cdr3_aa"].isin(mira)
+        feat["is_sars2_mira_dextramer"] = feat["cdr3_aa"].isin(mira | dex)
         rep_om = {
             "omega_pre18": compute_core_ceiling_metrics(pre18)["omega_ceiling"],
             "omega_pre19": p19c["omega_ceiling"],
             "omega_15_rep1": meta["omega_ceiling"],
             "omega_15_rep2": compute_core_ceiling_metrics(d15_2)["omega_ceiling"],
         }
-        df = finalize(feat, 1000, ["is_positive", "label", "is_sars2_mira"])
+        df = finalize(feat, 1000, ["is_positive", "label", "is_sars2_mira", "is_sars2_mira_dextramer"])
         out.append({"cohort": "minervina_covid", "mode": "expanding", "donor": f"COVID_{d}", "age": age,
                     "n_positives": int(is_pos.sum()), "low_responder": False, "df": df, "meta": meta,
                     "replicate_omega": rep_om})
@@ -344,8 +350,9 @@ def ic_worker(task: tuple):
     sc = compute_core_ceiling_metrics(snap)
     oc = compute_core_ceiling_metrics(other)
     n_s, n_o = max(float(sc["core_denom"]), 1.0), max(float(oc["core_denom"]), 1.0)
-    oc_map = other.groupby("cdr3_nt")["count"].sum().to_dict()
-    nts = feat["cdr3_nt"]
+    key = "canon_key" if MODE == "exact" else "cdr3_nt"
+    oc_map = other.groupby(key)["count"].sum().to_dict()
+    nts = feat[key]
     f_snap = feat["count"].to_numpy(dtype=np.float64) / n_s
     c_snap = feat["count"].to_numpy(dtype=np.int64)
     c_oth = nts.map(oc_map).fillna(0).to_numpy(dtype=np.int64)
@@ -356,8 +363,10 @@ def ic_worker(task: tuple):
     is_byst = (f_oth_core >= 2e-4) & ((f_snap / np.maximum(c_oth / n_o, 1e-9)) < 2.0)
     feat["is_positive"] = is_pos
     feat["label"] = np.where(is_pos, 1.0, np.where(is_byst & ~is_pos, 0.0, np.nan))
-    feat["is_sars2_mira"] = feat["cdr3_aa"].isin(_G["sars2"])
-    df = finalize(feat, 1000, ["is_positive", "label", "is_sars2_mira"])
+    mira, dex = _G["sars2"]
+    feat["is_sars2_mira"] = feat["cdr3_aa"].isin(mira)
+    feat["is_sars2_mira_dextramer"] = feat["cdr3_aa"].isin(mira | dex)
+    df = finalize(feat, 1000, ["is_positive", "label", "is_sars2_mira", "is_sars2_mira_dextramer"])
     return {"cohort": c_name, "mode": mode, "donor": f"{c_name}_{sid}", "age": r_snap.get("age"),
             "sex": r_snap.get("sex"), "t_snap": r_snap["t_resolved"], "t_other": r_ref["t_resolved"],
             "n_positives": int(is_pos.sum()), "low_responder": bool(int(is_pos.sum()) < 3),
@@ -367,7 +376,7 @@ def ic_worker(task: tuple):
 # ----------------------------------------------------------------------------------------------
 # Eberhardt HPV+ HNSCC TIL scTCR (6 biopsies, 3 patients)
 # ----------------------------------------------------------------------------------------------
-def hpv_worker(_: int = 0) -> list:
+def hpv_worker(_: int = 0, exclude_multichain=False) -> list:
     import gzip
     healthy_idx = load_healthy335_index()
     chronic = load_vdjdb_chronic()
@@ -389,30 +398,31 @@ def hpv_worker(_: int = 0) -> list:
             groups[key]["tet"].append((m["samn"], p))
 
     def read_sc(items):
-        seen, rows = set(), []
-        for samn, p in items:
-            with gzip.open(p, "rt") as f:
-                hdr = f.readline().rstrip("\r\n").split("\t")
-                ic, ij, ia, iv, ijc = (hdr.index(k) for k in ("cell_id", "junction", "junction_aa", "v_call", "j_call"))
-                iloc = hdr.index("locus") if "locus" in hdr else None
-                for ln in f:
-                    ps = ln.rstrip("\r\n").split("\t")
-                    if len(ps) <= max(ic, ij, ia, iv, ijc):
-                        continue
-                    if iloc is not None and ps[iloc] and ps[iloc] != "TRB":
-                        continue
-                    if not ps[iv].startswith("TRBV") and not ps[ijc].startswith("TRBJ"):
-                        continue
-                    ck = (samn, ps[ic])
-                    if ck in seen:
-                        continue
-                    seen.add(ck)
-                    rows.append({"cdr3_nt": ps[ij], "cdr3_aa": ps[ia], "v_gene": ps[iv], "j_gene": ps[ijc], "count": 1})
-        return canonicalize_repertoire(pd.DataFrame(rows))
+        first, multi = {}, set()
+        for samn, path in items:
+            frame = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False)
+            if "productive" in frame:
+                frame = frame[frame.productive.str.lower().isin(["true", "t", "1"])]
+            if "locus" in frame:
+                frame = frame[frame.locus.isin(["TRB", ""])]
+            frame = frame[frame.v_call.str.startswith("TRBV") | frame.j_call.str.startswith("TRBJ")]
+            for rec in frame.itertuples(index=False):
+                aa, nt = rec.junction_aa.strip().upper(), rec.junction.strip().upper()
+                if not rec.cell_id or len(aa)<6 or re.search(r"[*_X]", aa) or not nt or len(nt)%3 or re.search("[^ACGT]", nt):
+                    continue
+                cell = (samn, rec.cell_id)
+                if cell not in first:
+                    first[cell] = dict(cdr3_nt=nt,cdr3_aa=aa,v_gene=rec.v_call,j_gene=rec.j_call,count=1)
+                elif first[cell]["cdr3_nt"] != nt:
+                    multi.add(cell)
+        rows = [row for cell,row in first.items() if not exclude_multichain or cell not in multi]
+        return canonicalize_repertoire(pd.DataFrame(rows)), len(multi)
 
     valid = sorted(k for k, v in groups.items() if v["pd1"] and v["tet"])
-    pd1 = {k: read_sc(groups[k]["pd1"]) for k in valid}
-    tet = {k: read_sc(groups[k]["tet"]) for k in valid}
+    scored = {k: read_sc(groups[k]["pd1"]) for k in valid}
+    pd1 = {k: rec[0] for k,rec in scored.items()}
+    sorted_cells = {k: read_sc(groups[k]["tet"]) for k in valid}
+    tet = {k: rec[0] for k,rec in sorted_cells.items()}
     out = []
     for k in valid:
         subj, site = k
@@ -430,7 +440,8 @@ def hpv_worker(_: int = 0) -> list:
         feat["is_tet_presence2"] = ct >= 2                      # denominator-free tetramer presence
         feat["tet_count"] = ct.astype(np.int64)
         df = finalize(feat, 250, ["is_pos", "is_tet_presence2", "tet_count"])
-        out.append({"sample": f"{subj}_{site}", "patient": subj, "total_cells_N": int(s_tot), "df": df, "meta": meta})
+        out.append({"sample": f"{subj}_{site}", "patient": subj, "total_cells_N": int(s_tot), "multi_trb_scored": scored[k][1],
+                    "multi_trb_sort": sorted_cells[k][1], "df": df, "meta": meta})
     return out
 
 
@@ -444,7 +455,7 @@ def main():
 
     healthy_idx = load_healthy335_index()
     chronic = load_vdjdb_chronic()
-    sars2 = load_sars2_known_epitopes()
+    sars2 = load_sars2_references()
     em_sorted = sorted((BC_DATA / "emerson_2017").glob("*.tsv.gz"))
     em_ref_cal = build_reference_calibration([read_vdj_dc2_canon(p) for p in em_sorted[0::2][:60]], healthy_idx)
     ic_tasks, ic_audit = discover_immunecode_tasks()

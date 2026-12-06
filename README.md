@@ -1,6 +1,6 @@
 # DecrowdTCR: Accounting for Memory Crowding in Single-Snapshot T-Cell Repertoires
 
-Reproducible Python analysis pipeline, invariants test suite, and separate **pure-R coauthor walkthrough** for:
+Reproducible Python analysis pipeline, invariants test suite, and separate **native R coauthor walkthrough** for:
 
 > **Accounting for memory crowding prioritizes antigen-driven T-cell clones from single repertoire snapshots**  
 > Amir Asiaee<sup>1,*</sup>, Polina Bombina<sup>2</sup>, and Kevin R. Coombes<sup>2</sup>  
@@ -18,8 +18,8 @@ This repository separates **reproducible production code** from the **step-by-st
 1. **Reproducible Python Pipeline (`src/`, `scripts/`, `tests/`, `results/`):**
    - Paralog-canonical, singleton-invariant **dominant-clone concentration** $\Omega(R) = \log_{10}(\sum_{r=1}^{1000} \tilde{f}_r^2)$ across 560 healthy blood repertoires (485 unique donors aged 0.7–74.0 years) and 125 CMV-serotyped adults.
    - **DecrowdTCR** Proposition-1 Generative Bayes scorer combining each donor's unsupervised Pareto upper-tail decay index, donor-balanced truncated-normal MAP acute burst density, and a sign-constrained L2-regularized mark Bayes factor over null-calibrated sequence convergence and healthy-donor sharing (zero hand-picked weights).
-   - Multi-cohort validation across yellow-fever vaccination (Pogorelyy UMI-RNA, DeWitt gDNA, donor S1 day-15 effector and 2-year NS4b-dextramer sorts), exact OLGA 1.3.0-calibrated ALICE benchmarks, 64 external SARS-CoV-2 patients (nested 4-step ablation + Omer V-set and exact-key sensitivity), analytical Propositions 1–3, downsampling + Eberhardt HPV single-cell TILs, and public-repository curation audits.
-2. **Pure-R Coauthor Walkthrough (`walkthrough-r/`):**
+   - Multi-cohort validation across yellow-fever vaccination (Pogorelyy UMI-RNA, DeWitt gDNA, donor S1 day-15 effector and 2-year NS4b-dextramer sorts), bundled and shared-shortlist ALICE comparisons using the available OLGA 1.3.0 scores, 64 external SARS-CoV-2 patients (nested 4-step ablation + Omer V-set and exact-key sensitivity), analytical Propositions 1–3, downsampling + Eberhardt HPV single-cell TILs, and public-repository curation audits.
+2. **R Coauthor Walkthrough (`walkthrough-r/`):**
    - Four chained, self-contained **native R** R Markdown reports (`00_index.Rmd` through `03_depth_dilution_and_repository_hazards.Rmd`, rendered to `*.html`) using `data.table`, `ggplot2`, `sandwich`, `lmtest`, and `stats::optim(..., method = "L-BFGS-B")` with zero Python `reticulate` wrappers for core math or statistics.
    - Designed for code-savvy R users to inspect every formula, regression, paired Wilcoxon test, 4,000-draw cluster bootstrap, and theoretical curve directly in R.
 
@@ -75,9 +75,9 @@ decrowd-tcr/
 
 ## Quick Start
 
-### 1. Run the Pure-R Coauthor Walkthrough (Out-of-the-Box)
+### 1. Run the R Coauthor Walkthrough (Out-of-the-Box)
 
-Compact derived tables are bundled in `results/`, so all four pure-R reports knit immediately without downloading multi-gigabyte raw FASTQ/TSV archives:
+Compact derived tables are bundled in `results/`, so all four R reports knit immediately without downloading multi-gigabyte raw FASTQ/TSV archives:
 
 ```bash
 cd walkthrough-r
@@ -91,20 +91,19 @@ for (f in c("01_lifespan_and_cmv_crowding.Rmd",
 '
 ```
 
-### 2. Full Python Pipeline Reproduction from Public Repositories
+### 2. Refit the current analysis
+
+Run the following from the deposit root. The default analysis refits all three clone units from the numeric candidate and outer-fold training inputs in `inputs/prop1/`. The figure script uses the resulting tables. The raw-data reconstruction tools require archived calibration libraries, molecule counts and the upstream MIGEC/ALICE outputs. The numeric replay starts after those inputs were prepared.
 
 ```bash
-export DATA_DIR=./data
-export RESULTS_DIR=./results
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
-
-python3 scripts/00_download_data.py --data-dir "$DATA_DIR" --check-only
-python3 scripts/00_download_data.py --data-dir "$DATA_DIR" --workers 4
-python3 scripts/01_preprocess.py --data-dir "$DATA_DIR" --results-dir "$RESULTS_DIR" --workers 2
-python3 scripts/02_analyze.py --data-dir "$DATA_DIR" --results-dir "$RESULTS_DIR" --workers 2
-python3 scripts/03_make_figures_tables.py --data-dir "$DATA_DIR" --results-dir "$RESULTS_DIR"
-RESULTS_DIR="$RESULTS_DIR" pytest -v tests/
+python3 scripts/02_analyze.py
+python3 scripts/03_make_figures_tables.py
+python3 verify_numbers.py
+python3 -m pytest -q tests
 ```
+
+The native R refits use Python to export the numeric shortlist rows to a temporary CSV. Historical Gate 0, Phase 1, depth and theory analyses can be selected explicitly with the Python analysis script's --only option. The current checkpoints, integer hits, signed-rank tests and permutation totals are in results/prop1_bayes/.
 
 ## License
 

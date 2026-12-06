@@ -1,22 +1,18 @@
 #!/usr/bin/env python3
-"""Generate 5 multi-panel publication-grade figures (vector PDF + 300 DPI PNG).
-
-Formatting rules enforced (`GEMINI.md` + Nature Methods `STYLE_GUIDE.md`):
-  - Bold capital + period panel labels (`A.`, `B.`, `C.`) inside each panel;
-  - Zero explanatory subtitles or multi-line titles baked into plots;
-  - Sentence-case axis labels with proper LaTeX math glyphs (zero ASCII `->` or `>=`);
-  - Donor-level uncertainty (s.e.m. error bars / interquartile bands) shown on summary panels.
-"""
+"""Render the main and supplementary figures from the deposited results."""
 from __future__ import annotations
 
-import csv
 import json
 import math
+import os
 from pathlib import Path
 
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+from matplotlib import patheffects
+from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
 import numpy as np
 
 try:
@@ -29,16 +25,16 @@ except (ImportError, AttributeError):  # pragma: no cover
 import pandas as pd
 
 PAPER_ROOT = Path(__file__).resolve().parents[1]
-RESULTS_DIR = PAPER_ROOT / "results"
-GATE0_DIR = RESULTS_DIR / "results" / "gate0"
-P1_DIR = RESULTS_DIR / "results" / "phase1_full"
-DEPTH_DIR = RESULTS_DIR / "results" / "phase2_depth_transition"
-THEORY_DIR = RESULTS_DIR / "results" / "theory_verification"
-AUDIT_DIR = RESULTS_DIR / "results" / "audit_r1"
-PROP1_DIR = RESULTS_DIR / "results" / "prop1_bayes"
-FIG_DIR = RESULTS_DIR / "figures"
-P1_CALLING_SEAM = PAPER_ROOT.parent / "paper1-calling" / "results" / "e2" / "seam_test"
-P2_REP_TSV = RESULTS_DIR / "paper2_replication" / "stage_b_per_repertoire.tsv"
+DEPOSIT = PAPER_ROOT / "code-deposit" if (PAPER_ROOT/"code-deposit").is_dir() else PAPER_ROOT
+TABLES = Path(os.environ.get("RESULTS_DIR", DEPOSIT/"results"))
+GATE0_DIR = (TABLES if (TABLES / "gate0").is_dir() else DEPOSIT / "results") / "gate0"
+P1_DIR = (TABLES if (TABLES / "phase1_full").is_dir() else DEPOSIT / "results") / "phase1_full"
+DEPTH_DIR = (TABLES if (TABLES / "phase2_depth_transition").is_dir() else DEPOSIT / "results") / "phase2_depth_transition"
+THEORY_DIR = (TABLES if (TABLES / "theory_verification").is_dir() else DEPOSIT / "results") / "theory_verification"
+AUDIT_DIR = (TABLES if (TABLES / "audit_r1").is_dir() else DEPOSIT / "results") / "audit_r1"
+PROP1_DIR = TABLES / "prop1_bayes"
+FIG_DIR = Path(os.environ.get("FIG_DIR", (PAPER_ROOT/"manuscript" if (PAPER_ROOT/"manuscript").exists() else DEPOSIT) / "figures"))
+P2_REP_TSV = DEPOSIT / "results" / "t1d_per_repertoire.tsv"
 
 plt.rcParams.update({
     "font.family": "DejaVu Sans",
@@ -77,10 +73,10 @@ def panel_label(ax: plt.Axes, letter: str, x: float = -0.14, y: float = 1.04) ->
     )
 
 
-def save_both(fig: plt.Figure, stem: str) -> None:
+def save_both(fig: plt.Figure, stem: str, *, tight: bool = True) -> None:
     FIG_DIR.mkdir(parents=True, exist_ok=True)
-    fig.savefig(FIG_DIR / f"{stem}.png", dpi=300, bbox_inches="tight")
-    fig.savefig(FIG_DIR / f"{stem}.pdf", bbox_inches="tight")
+    fig.savefig(FIG_DIR / f"{stem}.png", dpi=300, bbox_inches="tight" if tight else None, facecolor="white")
+    fig.savefig(FIG_DIR / f"{stem}.pdf", bbox_inches="tight" if tight else None, facecolor="white")
     plt.close(fig)
 
 
@@ -98,20 +94,29 @@ def ols_hc3(X: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return b, np.sqrt(np.maximum(np.diag(v), 0.0))
 
 
-LADDER = [
-    ("A\nAbund.", "A_abund", PALETTE["slate"]),
-    ("A+\nRef. std.", "A_refstd", PALETTE["sky"]),
-    ("B\nCurv.", "B_curv", "#4F7CAC"),
-    ("C\nConst. α", "C_const", PALETTE["teal"]),
-    ("D\nFull", "D_prop1", PALETTE["navy"]),
-]
-LADDER_NAMES = {
-    "A": "Abundance",
-    "B": "Abundance curvature",
-    "C": "Curvature + convergence/sharing",
-    "C +\nconst. Ω": "C + constant Ω",
-    "D": "Repertoire-conditioned (Ω)",
+# All five main figures are authored at their final placed width.
+MAIN_STYLE = {
+    "font.size": 7.5, "axes.labelsize": 8.5, "axes.labelpad": 3,
+    "xtick.labelsize": 7.5, "ytick.labelsize": 7.5,
+    "xtick.major.size": 2.5, "ytick.major.size": 2.5,
+    "axes.linewidth": .65, "axes.axisbelow": True,
+    "grid.color": "#E2E7E9", "grid.linewidth": .55,
+    "legend.fontsize": 7.3, "legend.frameon": False,
+    "legend.handlelength": 1.4, "legend.handletextpad": .45,
+    "legend.columnspacing": .9, "legend.labelspacing": .3,
+    "savefig.bbox": None,
 }
+SLATE, SKY, NAVY, TEAL, CORAL, CRIMSON, GOLD, PURPLE = (
+    PALETTE[k] for k in ("slate", "sky", "navy", "teal", "coral", "crimson", "gold", "purple")
+)
+LADDER = [
+    ("A: Abundance", "A_abund", SLATE),
+    (r"$\mathrm{A}^{+}$: Ref. std.", "A_refstd", SKY),
+    (r"$\mathrm{A}_{\mathrm{const}}$: Fixed tail", "A_const", "#9299AD"),
+    ("B: Donor tail", "B_donor", "#4F7CAC"),
+    ("C: Const. α + marks", "C_const", TEAL),
+    ("D: DecrowdTCR", "D_prop1", NAVY),
+]
 
 
 def donors_in_set(per_donor: pd.DataFrame, set_key: str) -> pd.DataFrame:
@@ -121,7 +126,7 @@ def donors_in_set(per_donor: pd.DataFrame, set_key: str) -> pd.DataFrame:
 
 
 def cluster_boot_ci(values: np.ndarray, clusters: np.ndarray, n_boot: int = 4000,
-                    seed: int = 2026) -> tuple[float, float]:
+                    seed: int = 20261203) -> tuple[float, float]:
     """Percentile 95% CI of the donor-mean, resampling whole clusters (families / patients)."""
     rng = np.random.default_rng(seed)
     labels, inv = np.unique(clusters, return_inverse=True)
@@ -133,63 +138,13 @@ def cluster_boot_ci(values: np.ndarray, clusters: np.ndarray, n_boot: int = 4000
     return float(lo), float(hi)
 
 
-def ladder_panel(ax: plt.Axes, per_donor: pd.DataFrame, set_key: str, budget: int,
-                 title: str, show_legend: bool) -> None:
-    """Nested A -> A+ -> B -> C(const alpha) -> D(Prop. 1 Bayes) ladder with exact integer hits."""
-    sub = donors_in_set(per_donor, set_key)
-    clusters = sub["cluster"].astype(str).to_numpy()
-    xs = np.arange(len(LADDER))
-    width = 0.62
-    top = 0.0
-    for i, (lbl, key, color) in enumerate(LADDER):
-        hits = sub[f"{key}@{budget}"].to_numpy(dtype=float)
-        yld = hits / budget * 100.0
-        lo, hi = cluster_boot_ci(yld, clusters)
-        mean = float(yld.mean())
-        ax.bar(xs[i], mean, width=width, color=color)
-        ax.errorbar(xs[i], mean, yerr=[[mean - lo], [hi - mean]], fmt="none",
-                    ecolor="black", elinewidth=0.85, capsize=2.2, alpha=0.82)
-        ax.text(xs[i], hi + 0.6, f"{int(hits.sum())}", ha="center", va="bottom", fontsize=7.2, fontweight="bold")
-        top = max(top, hi)
-    ax.set_xticks(xs)
-    ax.set_xticklabels([r[0] for r in LADDER], fontsize=7.2)
-    ax.set_ylim(0, top * 1.28 + 2.5)
-    n = len(sub)
-    ax.set_xlabel(f"Nested model ({title}, n = {n})", fontsize=8.0)
-    ax.set_ylabel(f"Labeled-hit yield@{budget} (%)", fontsize=8.0)
-    ax.grid(axis="y", alpha=0.18)
-
-
-def make_fig1() -> None:
-    atlas = pd.read_csv(P1_DIR / "lifespan_bystander_atlas.csv")
-    brackets = pd.read_csv(P1_DIR / "lifespan_age_brackets.csv")
-    inv_u = pd.read_csv(GATE0_DIR / "dual_track_inverted_u_law.csv")
-    ic_exp_p = P1_DIR / "immunecode_expanding_inverted_u.csv"
-    if ic_exp_p.exists():
-        inv_u = pd.concat([inv_u, pd.read_csv(ic_exp_p)], ignore_index=True)
-
+def snapshot_schematic(banner: plt.Axes) -> None:
     from matplotlib import patches
     from matplotlib.path import Path as VectorPath
     from matplotlib.transforms import Affine2D
 
-    # Drawn at the placed width (7.0 in = \textwidth) so point sizes are rendered sizes. The
-    # layout was designed on an 8.0-in canvas; fs() rescales those sizes by 7/8 with a 6.6-pt floor.
-    def fs(size: float) -> float:
-        return max(size * 7.0 / 8.0, 6.6)
-
-    fig = plt.figure(figsize=(7.0, 6.05 * 7.0 / 8.0))
-    grid = fig.add_gridspec(
-        2, 3, height_ratios=[1.12, 1.0], left=0.08, right=0.985,
-        bottom=0.115, top=0.975, hspace=0.46, wspace=0.35,
-    )
-    banner = fig.add_subplot(grid[0, :])
-    row = banner.get_position()
-    # Extend the illustration into the space used by the data panels' y labels.
-    banner.set_position([0.012, row.y0, 0.976, row.height])
-    banner.set(xlim=(0, 1000), ylim=(-4, 226), aspect="equal", anchor="W")
+    banner.set(xlim=(-2, 1008), ylim=(0, 265), aspect="equal", anchor="C")
     banner.set_axis_off()
-    axes = [fig.add_subplot(grid[1, i]) for i in range(3)]
-
     ink, slate, teal = (PALETTE[key] for key in ("navy", "slate", "teal"))
     muted, rule, crimson = "#526571", "#D7E1E5", PALETTE["crimson"]
     ochre = "#AE7C33"
@@ -201,7 +156,7 @@ def make_fig1() -> None:
     }
 
     def label(x, y, value, size=7.6, color=ink, weight="normal", **kwargs):
-        banner.text(x, y, value, fontsize=fs(size), color=color, weight=weight,
+        banner.text(x, y, value, fontsize=max(6.7, size * .90), color=color, weight=weight,
                     ha=kwargs.pop("ha", "left"), va="center", **kwargs)
 
     def stroke(points, color, width=0.9, **kwargs):
@@ -277,11 +232,11 @@ def make_fig1() -> None:
                             angle=-side*34, transform=receptor)
 
     # A. Single post-exposure draw. The magnified cells use the same glyphs as the picks.
-    label(0, 213, "A.", 11.5, "black", "bold")
-    label(24, 213, "Single blood snapshot", 9.0, weight="bold")
-    label(24, 196, "Post-exposure TCRβ · No day-0", 7.6, muted)
+    label(0, 247, "A.", 10.5 / .90, "black", "bold")
+    label(32, 247, "Single blood snapshot", 9.0, weight="bold")
+    label(32, 226, "Post-exposure TCRβ · No day-0", 7.6, muted)
     for divider in (279, 696):
-        stroke([(divider, 14), (divider, 200)], rule, .65)
+        stroke([(divider, 14), (divider, 232)], rule, .65)
     ellipse(60, 123, 112, 101, "#F8FAFC", zorder=0)
 
     # Older adult in profile, with silver hair, glasses, and a visible shirt collar.
@@ -347,20 +302,20 @@ def make_fig1() -> None:
     stroke([(110.5, 106), (119, 106), (138, 81)], "#9AA9B0", .65)
     t_cell(154, 151, 13.0, "memory", 18)
     t_cell(188, 151, 10.5, "amber", -26)
-    stroke([(198, 161), (206, 170), (214, 170)], muted, .55)
-    label(217, 170, "TCRαβ", 7.3, muted)
+    stroke([(198, 161), (204, 168), (218, 168)], muted, .55)
+    label(193, 180, "TCRβ (TRB)", 7.5, muted)
     label(194, 126, "Chronic bystanders", 7.2, weight="bold", ha="center")
-    label(194, 113, "CMV / EBV", 7.1, muted, ha="center")
+    label(194, 110, "CMV / EBV", 7.1, muted, ha="center")
     t_cell(158, 77, 10.0, "acute", -14, dividing=True)
     t_cell(189, 74, 7.6, "acute", 28)
     stroke([(191, 84), (195, 93)], teal, .55)
     label(198, 95, "CD38⁺ HLA-DR⁺", 7.1, teal, ha="center")
-    label(195, 45, "Acute responder wave", 7.2, color=teal, weight="bold", ha="center")
-    label(195, 32, "YF-17D / SARS-CoV-2", 7.1, muted, ha="center")
+    label(190, 40, "Acute responder wave", 7.2, color=teal, weight="bold", ha="center")
+    label(190, 24, "YF-17D / SARS-CoV-2", 7.1, muted, ha="center")
 
     # Conceptual skyline. Heights decrease with rank. Teal marks membership in
     # the interior responder wave, not an increase in sorted clone frequency.
-    label(292, 213, "Clonal rank–abundance schematic", 9.0, weight="bold")
+    label(292, 247, "Clonal rank–abundance schematic", 9.0, weight="bold")
     origin, core_end, floor, ceiling = 315, 602, 58, 153
 
     def rank_x(rank):
@@ -389,19 +344,25 @@ def make_fig1() -> None:
     label(293, 106, "Clone freq. (f)", 7.3, muted, rotation=90, ha="center")
     # The dashed level symbolizes a repertoire-wide concentration index.
     stroke([(origin-6, ceiling), (core_end+3, ceiling)], crimson, 1.10, ls=(0, (4.2, 2.8)))
-    label(450, 181, "Endogenous Bystander Ceiling", 7.4, crimson, "bold")
-    label(450, 167, "Ω(R) · Core top-1,000 conc.", 7.1, muted)
+    label(437, 207, "Dominant-clone concentration", 7.4, crimson, "bold")
+    label(437, 192, "Ω(R) · Top-1,000 core", 7.1, muted)
+
+    tail_ranks = np.geomspace(1, 25, 80)
+    banner.plot([rank_x(r) for r in tail_ranks], [bar_top(r)+7 for r in tail_ranks],
+                ls=(0, (2.3, 1.8)), color=ink, lw=.95)
+    stroke([(320, 172), (340, 172)], ink, .95, ls=(0, (2.3, 1.8)))
+    label(347, 172, r"Upper-tail decay $\hat{\alpha}_R$", 9.3, ink)
 
     # Herpesvirus memory glyph beside the solitary apex.
-    vx, vy = 319, 174
+    vx, vy = 319, 202
     for theta in np.linspace(0, 2*np.pi, 10, endpoint=False):
         dx, dy = np.cos(theta), np.sin(theta)
         stroke([(vx+5.0*dx, vy+5.0*dy), (vx+7.0*dx, vy+7.0*dy)], ochre, .75)
     ellipse(vx, vy, 10.9, 10.9, "#F6E7C8", ochre, .8)
     banner.add_patch(patches.RegularPolygon((vx, vy), 6, radius=3.25, orientation=.20,
                                             facecolor="#DCB877", edgecolor=ochre, lw=.6))
-    label(332, 181, "Chronic", 7.2, slate, "bold")
-    label(332, 168, "mega-clones", 7.2, slate, "bold")
+    label(332, 210, "Chronic", 7.2, slate, "bold")
+    label(332, 195, "mega-clones", 7.2, slate, "bold")
 
     # Network attached to the actual selected bar tips by thin registration lines.
     neighbor_nodes = [(36, 103), (52, 118), (76, 109), (111, 124), (175, 103)]
@@ -413,9 +374,8 @@ def make_fig1() -> None:
         stroke([nodes[i], nodes[j]], "#389A91", 1.05)
     for (nx, ny), diameter in zip(nodes, (5.5, 6.5, 7.5, 6.5, 5.5)):
         ellipse(nx, ny, diameter, diameter, teal, "white", .75, zorder=3)
-    label(475, 141, "V(D)J convergence W", 7.5, teal, "bold", ha="center")
-    label(540, 118, "CDR3β", 7.1, muted)
-    label(540, 105, "neighbors", 7.1, muted)
+    label(516, 140, "Convergent wave", 7.8, teal, "bold", ha="center")
+    label(544, 116, r"$W_{\mathrm{excess}}$", 9.3, muted)
     label(540, 92, "Syn. / 1-aa", 7.1, muted)
     stroke([(nodes[-1][0]+4, 103), (536, 103)], "#7BB7AD", .65)
 
@@ -425,7 +385,7 @@ def make_fig1() -> None:
         label(px, 46, value, 7.1, muted, ha="center")
     label(346, 26, "Clone rank", 7.4, ha="center")
     stroke([(start, 36), (start, 31), (end, 31), (end, 36)], teal, .85)
-    label((start+end)/2, 16, "Interior burst x*(α)", 7.4, teal, "bold", ha="center")
+    label((start+end)/2, 16, "Interior window x*(α)", 7.4, teal, "bold", ha="center")
     # The axis break separates the retained core from illustrative excluded clones.
     for sx in (613, 617):
         stroke([(sx-1, floor-2), (sx+1, floor+2)], muted, .7)
@@ -433,14 +393,14 @@ def make_fig1() -> None:
     for sx in range(633, 677, 4):
         stroke([(sx, floor), (sx, floor+3.5)], "#B9C6CB", 1.5)
     label(658, 121, "Singletons", 7.1, muted, ha="center")
-    label(658, 108, "Strip c = 1", 7.3, muted, ha="center")
-    label(614, 26, "Retain c ≥ 2", 7.4, muted, ha="center")
+    label(658, 105, "Strip c = 1", 7.3, muted, ha="center")
+    label(638, 26, "Retain c ≥ 2", 7.4, muted, ha="center")
 
     # Same snapshot, two rankings. Match the cell identities and colors to the sample.
-    label(712, 213, "Single-snapshot top picks", 9.0, weight="bold")
+    label(712, 247, "Single-snapshot top picks", 9.0, weight="bold")
     label(716, 174, "Raw abundance rank", 7.9, weight="bold")
-    label(716, 90, "DecrowdTCR", 7.9, teal, "bold")
-    label(838, 90, "Ceiling-conditioned", 7.3, muted)
+    label(716, 90, "DecrowdTCR", 7.9, ink, "bold")
+    label(835, 90, "Upper-tail conditioned", 7.3, muted)
     stroke([(714, 102), (994, 102)], rule, .65)
 
     def rank_icon(x, y, conditioned=False):
@@ -451,12 +411,12 @@ def make_fig1() -> None:
         stroke([(x-2, y), (x+30, y)], muted, .7)
         if conditioned:
             shape((x-1, y+5), [(x+6, y+12, x+11, y+24, x+16, y+23),
-                  (x+22, y+22, x+26, y+13, x+30, y+7)], "none", teal, 1.45, closed=False)
+                  (x+22, y+22, x+26, y+13, x+30, y+7)], "none", ink, 1.45, closed=False)
             stroke([(x-2, y+19), (x+7, y+19)], crimson, .95, ls=(0, (2, 1.4)))
 
     rank_icon(726, 130)
     rank_icon(726, 45, conditioned=True)
-    label(742, 26, "Ω(R), W", 7.3, muted, ha="center")
+    label(704, 23, r"$\hat{\alpha}_R, W_{\mathrm{excess}}$", 9.3, muted)
     for cy in (141, 56):
         arrow((765, cy), (789, cy), computational=True)
     picks_x = (812, 854, 896, 938)
@@ -464,575 +424,638 @@ def make_fig1() -> None:
         t_cell(px, 141, 10.0, kind, angle)
     for px, angle in zip(picks_x, (-14, 28, 56, -40)):
         t_cell(px, 56, 10.0, "acute", angle)
-    for cy, accent, msg in ((114, crimson, "Bystanders dominate apex"),
+    for cy, accent, msg in ((114, crimson, "Memory clones dominate apex"),
                             (26, teal, "Isolates acute responders")):
-        ellipse(804, cy, 10, 10, "#FAECEB" if accent == crimson else "#DFF2ED")
+        icon_x = 780 if accent == crimson else 809
+        ellipse(icon_x, cy, 10, 10, "#FAECEB" if accent == crimson else "#DFF2ED")
         if accent == crimson:
-            stroke([(802, cy-2), (806, cy+2)], accent, 1.1)
-            stroke([(802, cy+2), (806, cy-2)], accent, 1.1)
+            stroke([(778, cy-2), (782, cy+2)], accent, 1.1)
+            stroke([(778, cy+2), (782, cy-2)], accent, 1.1)
         else:
-            stroke([(801.3, cy), (803.3, cy-2), (806.7, cy+2)], accent, 1.2)
-        label(815, cy, msg, 7.2, accent)
+            stroke([(icon_x-2.7, cy), (icon_x-.7, cy-2), (icon_x+2.7, cy+2)], accent, 1.2)
+        label(icon_x+11, cy, msg, 7.2, accent)
 
-    # Panel B: Lifespan Bystander Ceiling Atlas
-    ax = axes[0]
-    cohort_colors = {
-        "rawat_c1": PALETTE["sky"],
-        "mitchell": PALETTE["purple"],
-        "karakus": PALETTE["teal"],
-        "emerson_2017": PALETTE["coral"],
-    }
-    cohort_labels = {
-        "rawat_c1": "Rawat (188)",
-        "karakus": "Karakus (147)",
-        "mitchell": "Mitchell (100)",
-        "emerson_2017": "Emerson (125)",
-    }
-    for coh in ["rawat_c1", "karakus", "mitchell", "emerson_2017"]:
-        sub = atlas[atlas["cohort"] == coh]
-        ax.scatter(
-            sub["age"], sub["omega_ceiling"],
-            s=17, alpha=0.50, color=cohort_colors[coh],
-            label=cohort_labels[coh], edgecolors="none",
-        )
-    age_bins = pd.cut(atlas["age"], bins=[0, 10, 20, 30, 45, 60, 100])
-    q25 = atlas.groupby(age_bins, observed=False)["omega_ceiling"].quantile(0.25).to_numpy()
-    q75 = atlas.groupby(age_bins, observed=False)["omega_ceiling"].quantile(0.75).to_numpy()
-    mids = np.array([5.0, 15.0, 25.0, 37.0, 52.0, 67.0][: len(brackets)])
-    ax.fill_between(mids, q25, q75, color=PALETTE["navy"], alpha=0.13, label="Bracket IQR")
-    ax.plot(mids, brackets["median_omega"], color=PALETTE["navy"], lw=2.3, marker="o", markersize=5.5 * 7.0 / 8.0, label="Median")
-    ax.set_xlabel("Chronological age (years)", fontsize=fs(8.8))
-    ax.set_ylabel(r"Core bystander ceiling $\Omega(R)$", fontsize=fs(8.8))
-    ax.tick_params(labelsize=fs(8.0))
-    legend_position = dict(loc="upper left", bbox_to_anchor=(0, 1.28),
-                           borderaxespad=0, frameon=False)
-    ax.legend(**legend_position, fontsize=fs(7.6), ncols=2, columnspacing=0.5, handletextpad=0.3)
-    ax.grid(alpha=0.18)
-    ax.text(-0.22, 1.25, "B.", transform=ax.transAxes, fontsize=fs(11.0), fontweight="bold", va="bottom", ha="left")
 
-    # Panel C: Theoretical Pareto vs Log-Normal Log-Odds (Proposition 1)
-    ax = axes[1]
-    mu1, sd1 = -6.8, 0.85
-    x_min = math.log(1e-5)
-    x_grid = np.linspace(math.log(2e-5), math.log(5e-2), 300)
-    log10_f = x_grid / math.log(10.0)
-    for alpha, col, lbl in [
-        (2.6, PALETTE["teal"], r"Young uninflated ($\alpha = 2.6$)"),
-        (2.0, PALETTE["sky"], r"Mild ceiling ($\alpha = 2.0$)"),
-        (1.5, PALETTE["gold"], r"Adult ceiling ($\alpha = 1.5$)"),
-        (1.15, PALETTE["crimson"], r"Heavy ceiling ($\alpha = 1.15$)"),
+@plt.rc_context(MAIN_STYLE)
+def make_fig1() -> None:
+    atlas = pd.read_csv(P1_DIR / "lifespan_bystander_atlas.csv")
+    brackets = pd.read_csv(P1_DIR / "lifespan_age_brackets.csv")
+    life = json.loads((AUDIT_DIR / "units_and_theory_addendum.json").read_text())["lifespan"]
+    donors = pd.read_csv(AUDIT_DIR / "cmv_construct_per_donor.csv").dropna(subset=["cmv_pos"])
+    regressions = pd.read_csv(AUDIT_DIR / "cmv_construct_regressions.csv")
+    cmv = regressions.query("term == 'cmv_pos' and unit == 'subfamily' and spec == 'main' and subset == 'all'").iloc[0]
+    inv_u = pd.concat([pd.read_csv(GATE0_DIR / "dual_track_inverted_u_law.csv"),
+                       pd.read_csv(P1_DIR / "immunecode_expanding_inverted_u.csv")])
+    peaks = pd.read_csv(THEORY_DIR / "prop1_pareto_lognormal_verification.csv")
+
+    fig = plt.figure(figsize=(7.0, 7.10))
+    gs = fig.add_gridspec(3, 1, height_ratios=[1.18, 1, 1], left=.088, right=.984,
+                          bottom=.115, top=.996, hspace=.48)
+    banner = fig.add_subplot(gs[0])
+    pos = banner.get_position()
+    banner.set_position([.011, pos.y0-.025, .981, pos.height+.032])
+    snapshot_schematic(banner)
+    mid = gs[1].subgridspec(1, 2, width_ratios=[1.42, 1], wspace=.24)
+    bottom = gs[2].subgridspec(1, 2, width_ratios=[1, 1.38], wspace=.33)
+
+    ax = fig.add_subplot(mid[0])
+    for key, name, color in [("rawat_c1", "Rawat", SKY), ("karakus", "Karakus", TEAL),
+                             ("mitchell", "Mitchell", PURPLE), ("emerson_2017", "Emerson", CORAL)]:
+        sub = atlas[atlas.cohort == key]
+        ax.scatter(sub.age, sub.omega_ceiling, s=11, alpha=.55, color=color,
+                   edgecolors="none", label=f"{name} ({len(sub)})")
+    bins = pd.cut(atlas.age, [0, 10, 20, 30, 45, 60, 100], labels=brackets.age)
+    quartiles = atlas.groupby(bins, observed=False).omega_ceiling.quantile([.25, .75]).unstack()
+    mids = [5, 15, 25, 37, 52, 67]
+    ax.fill_between(mids, quartiles[.25].to_numpy(), quartiles[.75].to_numpy(), color=NAVY, alpha=.13)
+    ax.plot(mids, brackets.median_omega, "-o", color=NAVY, lw=1.7, ms=3.8)
+    ax.set(xlabel="Chronological age (years)", ylabel=r"Dominant-clone concentration $\Omega(R)$",
+           xlim=(-2, 78), ylim=(-3.05, -.05), yticks=[-3, -2.5, -2, -1.5, -1, -.5])
+    ax.legend(loc="upper left", ncol=2, handlelength=.65, borderpad=.05, borderaxespad=.12, labelspacing=.08)
+    ax.text(.985, .045, f"$r = {life['spearman_unique_donor_rho']:.3f}$\n({life['n_unique_donors']} donors)",
+            transform=ax.transAxes, ha="right", va="bottom", fontsize=7.3)
+    ax.grid(axis="y")
+    panel_label(ax, "B", x=.005, y=1.065)
+
+    cmv_ax = fig.add_subplot(mid[1], sharey=ax)
+    rng = np.random.default_rng(2026)
+    group_labels = []
+    for i, (group, color) in enumerate([("CMV⁻", SLATE), ("CMV⁺", CRIMSON)]):
+        omega = donors.loc[donors.cmv_pos == i, "omega_subfamily"]
+        group_labels.append(f"{group}\n(n = {len(omega)})")
+        cmv_ax.scatter(i + rng.uniform(-.19, .19, len(omega)), omega, color=color,
+                       alpha=.65, s=11, edgecolors="none")
+        lo, median, hi = omega.quantile([.25, .5, .75])
+        cmv_ax.vlines(i, lo, hi, color="#202529", lw=2, zorder=3)
+        cmv_ax.hlines(median, i-.17, i+.17, color="#202529", lw=2.6, zorder=4)
+    cmv_ax.set(xticks=[0, 1], xticklabels=group_labels, xlim=(-.45, 1.45))
+    cmv_ax.plot([0, 0, 1, 1], [-.41, -.34, -.34, -.41], color=SLATE, lw=.8)
+    mantissa, exponent = f"{cmv.p:.1e}".split("e")
+    effect = rf"${cmv.beta:+.3f}\ \log_{{10}}$ ({10**cmv.beta:.2f}×)"
+    p_value = rf"$P = {mantissa}\times 10^{{{int(exponent)}}}$"
+    cmv_ax.text(.5, -.29, effect + "\n" + p_value, ha="center", va="bottom",
+                fontsize=8.35, linespacing=1.02)
+    cmv_ax.grid(axis="y")
+    panel_label(cmv_ax, "C", x=.005, y=1.065)
+
+    ax = fig.add_subplot(bottom[0])
+    mu, sigma = -6.8, .85  # log-normal burst used in the Proposition 1 verification
+    x = np.linspace(np.log(2e-5), np.log(5e-2), 300)
+    for row, color, name in zip(peaks.itertuples(), (TEAL, SKY, GOLD, CRIMSON),
+                                ("low", "mild", "adult", "heavy")):
+        alpha = row.pareto_alpha
+        odds = -(x-mu)**2 / (2*sigma**2) + alpha*(x-np.log(1e-5))
+        ax.plot(x / np.log(10), odds - odds.max(), lw=1.6, color=color,
+                label=rf"$\alpha = {alpha}$ ({name})")
+        ax.vlines((mu+alpha*sigma**2) / np.log(10), -10, 0, color=color, ls=":", lw=.8)
+    peak_x = peaks.x_star_log_f / np.log(10)
+    ax.annotate("", xy=(peak_x.min(), -1.2), xytext=(peak_x.max(), -1.2),
+                arrowprops=dict(arrowstyle="-|>", lw=.8, color=SLATE, shrinkA=0, shrinkB=0))
+    ax.text(peak_x.mean(), .57, "Heavier tail", ha="center", va="bottom", color=SLATE)
+    ax.set(xlim=(-5.45, -1.20), ylim=(-10, 1.75), xlabel=r"Clone log-frequency $\log_{10} f$",
+           ylabel="Normalized responder log-odds")
+    ax.legend(loc="upper left", borderpad=.1, handlelength=1, labelspacing=.23)
+    ax.grid(axis="y")
+    panel_label(ax, "D", x=.005, y=1.035)
+
+    ax = fig.add_subplot(bottom[1])
+    rank_bins = ["1-10", "11-25", "26-50", "51-100", "101-250", "251-500", "501-1000"]
+    xs = np.arange(len(rank_bins))
+    ax.axvspan(-.48, .48, color="#EDF0F2", zorder=0)
+    ax.axvspan(1.52, 4.48, color="#E6F4F1", zorder=0)
+    for key, name, color, style in [
+        ("Pogorelyy_YF_Young(TrackA)", "Young YF RNA (6)", TEAL, "-"),
+        ("DeWitt_YF_Adult(TrackB_ZeroDay0_FACS_5x)", "Adult YF FACS (9)", NAVY, "-"),
+        ("Minervina_COVID_Adult(TrackA)", "Adult COVID RNA (2)", CRIMSON, "-"),
+        ("ImmuneCODE_Expanding(N=55)", "COVID gDNA (55)", CORAL, "--"),
     ]:
-        lam = -((x_grid - mu1) ** 2) / (2 * sd1 ** 2) + alpha * (x_grid - x_min)
-        lam = lam - lam.max()
-        ax.plot(log10_f, lam, lw=2.1, color=col, label=lbl)
-        x_star = (mu1 + alpha * (sd1 ** 2)) / math.log(10.0)
-        ax.axvline(x_star, color=col, ls=":", lw=1.1, alpha=0.85)
-    ax.set_ylim(-10.0, 0.8)
-    ax.set_xlabel(r"Clone log-frequency $\log_{10} f$", fontsize=fs(9.4))
-    ax.set_ylabel("Normalized responder log-odds", fontsize=fs(8.8))
-    ax.tick_params(labelsize=fs(8.0))
-    ax.legend(**legend_position, fontsize=fs(7.6), labelspacing=0.14)
-    ax.grid(alpha=0.18)
-    ax.text(-0.22, 1.25, "C.", transform=ax.transAxes, fontsize=fs(11.0), fontweight="bold", va="bottom", ha="left")
-
-    # Panel D: Labeled responder density by abundance rank (apex bin 1-10 is depleted in every track)
-    ax = axes[2]
-    rank_labels = ["1–10", "11–25", "26–50", "51–100", "101–250", "251–500", "501–1,000"]
-    raw_keys = ["1-10", "11-25", "26-50", "51-100", "101-250", "251-500", "501-1000"]
-    xs = np.arange(len(raw_keys))
-    curves = [
-        ("Pogorelyy_YF_Young(TrackA)", "Young YF RNA (6)", PALETTE["teal"], "-"),
-        ("DeWitt_YF_Adult(TrackB_ZeroDay0_FACS_5x)", "Adult YF FACS (9)", PALETTE["navy"], "-"),
-        ("Minervina_COVID_Adult(TrackA)", "Adult COVID RNA (2)", PALETTE["crimson"], "-"),
-    ]
-    ic_names = [c for c in inv_u["cohort"].unique() if c.startswith("ImmuneCODE_Expanding")]
-    if ic_names:
-        curves.append((ic_names[0], "COVID gDNA (55)", PALETTE["coral"], "--"))
-    for cname, label_c, col, ls in curves:
-        sub = inv_u[inv_u["cohort"] == cname].set_index("rank_bin").reindex(raw_keys)
-        ax.plot(xs, sub["responder_pct"], marker="o", markersize=4.4 * 7.0 / 8.0, lw=1.9, ls=ls, color=col, label=label_c)
-    ax.set_xticks(xs)
-    ax.set_xticklabels(rank_labels, rotation=28, ha="right", fontsize=fs(7.8))
-    ax.tick_params(axis="y", labelsize=fs(8.0))
-    ax.set_ylim(-1.5, 52.0)
-    ax.set_xlabel("Snapshot abundance rank bin", fontsize=fs(8.8))
-    ax.set_ylabel("Labeled responder density (%)", fontsize=fs(8.8))
-    ax.legend(**legend_position, fontsize=fs(7.6), labelspacing=0.14)
-    ax.grid(alpha=0.18)
-    ax.text(-0.22, 1.25, "D.", transform=ax.transAxes, fontsize=fs(11.0), fontweight="bold", va="bottom", ha="left")
-
-    stem = FIG_DIR / "fig1_lifespan_bystander_ceiling"
+        sub = inv_u[inv_u.cohort == key].set_index("rank_bin").loc[rank_bins]
+        ax.plot(xs, sub.responder_pct, color=color, ls=style, marker="o", ms=3.5, lw=1.4, label=name)
+    ax.text(0, 41, "Apex", color=SLATE, ha="center")
+    ax.text(3, 41, "Interior window", color=TEAL, ha="center")
+    ax.set(xlim=(-.53, 6.3), ylim=(-2, 54), ylabel="Labeled responder density (%)",
+           xlabel="Snapshot abundance rank bin", xticks=xs)
+    ax.set_xticklabels([s.replace("-", "–").replace("1000", "1,000") for s in rank_bins],
+                       rotation=28, ha="right", rotation_mode="anchor")
+    ax.legend(loc="upper right", ncol=2, borderpad=0, labelspacing=.15,
+              columnspacing=.65, handlelength=1.25)
+    ax.grid(axis="y")
+    panel_label(ax, "E", x=.005, y=1.035)
+    stem = "fig1_lifespan_bystander_ceiling"
     FIG_DIR.mkdir(parents=True, exist_ok=True)
     with plt.rc_context({"svg.fonttype": "none"}):
-        for extension in (".pdf", ".svg", ".png"):
-            fig.savefig(stem.with_suffix(extension), dpi=300, facecolor="white")
-    plt.close(fig)
+        fig.savefig(FIG_DIR / f"{stem}.svg", facecolor="white")
+    save_both(fig, stem, tight=False)
 
-
+@plt.rc_context(MAIN_STYLE)
 def make_fig2() -> None:
     p1 = pd.read_csv(PROP1_DIR / "prop1_per_donor_hits_subfamily.csv")
-    dw_facs = pd.read_csv(PROP1_DIR / "prop1_dewitt_facs.csv")
-    ab_pog = pd.read_csv(P1_DIR / "pogorelyy_alice_and_ablation_comparison.csv")
-    s1_sens = pd.read_csv(PROP1_DIR / "prop1_s1_orthogonal_sorts.csv")
+    facs = pd.read_csv(PROP1_DIR / "prop1_dewitt_facs.csv")
+    alice = pd.read_csv(PROP1_DIR / "prop1_alice_comparison.csv")
+    sorts = pd.read_csv(PROP1_DIR / "prop1_s1_orthogonal_sorts.csv").set_index(["label", "method"])
+    pog = p1[p1.cohort == "pogorelyy_yf"]
+    dew = p1[p1.cohort == "dewitt_yf"]
+    covid = p1[p1.cohort == "minervina_covid"]
+    methods = ["A_abund@25", "C_const@25", "Xfer@25", "D_prop1@25"]
+    colors = [SLATE, TEAL, CORAL, NAVY]
+    names = ["Abundance rank", "Const. tail (C)", "Cross-assay zero-shot", "DecrowdTCR"]
+    facs_cols = ["FACS_ab@25", "FACS_const@25", "FACS_xfer@25", "FACS_D@25"]
+    tracks = [
+        ("Young YF RNA", pog, methods), ("Adult YF gDNA", dew, methods),
+        ("Adult YF FACS\nday-14", facs.rename(columns=dict(zip(facs_cols, methods))), methods),
+        ("Adult COVID RNA", covid, [methods[0], methods[1], methods[3]]),
+    ]
 
-    fig = plt.figure(figsize=(7.0, 5.85))
-    gs = fig.add_gridspec(2, 2, height_ratios=[0.95, 1.15], width_ratios=[1.0, 1.12], hspace=0.45, wspace=0.46)
-
-    # Panel A: Bidirectional Cross-Assay Zero-Shot & Out-of-Sample Yield@25 (Prop1-Bayes)
+    fig = plt.figure(figsize=(7.0, 6.20))
+    gs = fig.add_gridspec(2, 2, height_ratios=[1.02, 1], width_ratios=[1.12, 1],
+                          left=.178, right=.985, top=.95, bottom=.085, hspace=.44, wspace=.40)
     ax = fig.add_subplot(gs[0, :])
-    pog_df = p1[p1["cohort"] == "pogorelyy_yf"]
-    dew_df = p1[p1["cohort"] == "dewitt_yf"]
-    min_df = p1[p1["cohort"] == "minervina_covid"]
+    pos = ax.get_position()
+    ax.set_position([.091, pos.y0, .885, pos.height])
+    rng = np.random.default_rng(2026)
+    labels = []
+    for i, (name, frame, keys) in enumerate(tracks):
+        sep = " " if "\n" in name else "\n"
+        labels.append(f"{name}{sep}(n = {len(frame)})")
+        for j, key in enumerate(keys):
+            color = colors[methods.index(key)]
+            x = i + (j - (len(keys)-1)/2) * .195
+            vals = frame[key]*4
+            pair = len(frame) == 2
+            ax.bar(x, vals.mean(), width=.179, color=color, alpha=.82,
+                   yerr=None if pair else sem_val(vals), capsize=2.0,
+                   error_kw={"lw": .85, "zorder": 3})
+            # Spread identical counts within their bar without moving any yield.
+            jitter = rng.uniform(-.035, .035, len(vals))
+            for value in vals.unique():
+                tied = np.flatnonzero(vals.to_numpy() == value)
+                if len(tied) > 1:
+                    jitter[tied] = np.linspace(-.069, .069, len(tied))
+            # Outline the white rim so both donors have the same silhouette on bar and paper.
+            rim = [patheffects.withStroke(linewidth=1.6, foreground=color)] if pair else []
+            ax.scatter(x+jitter, vals, s=15, marker="o", path_effects=rim, facecolor=color if pair else "white",
+                       edgecolor="white" if pair else color, lw=.9, clip_on=False, zorder=4)
+            if pair and key == "D_prop1@25":
+                for y, donor in zip(vals, frame.donor):
+                    ax.annotate(donor.split("_")[-1], (x+.095, y), (2.5, 0),
+                                textcoords="offset points", va="center", color=NAVY,
+                                fontweight="bold", zorder=5)
+    ax.set(xticks=range(4), xticklabels=labels, ylim=(0, 88), xlim=(-.49, 3.50),
+           ylabel="Labeled-hit yield at top 25 (%)")
+    ax.legend(handles=[Patch(fc=c, alpha=.82, label=n) for c, n in zip(colors, names)],
+              loc="upper right", ncol=2)
+    ax.grid(axis="y")
+    panel_label(ax, "A", x=-.083, y=1.03)
 
-    benches = [
-        ("Young YF RNA\n(n = 6)",
-         pog_df["A_abund@25"] * 4.0, pog_df["A_refstd@25"] * 4.0,
-         pog_df["C_const@25"] * 4.0, pog_df["Xfer@25"] * 4.0, pog_df["D_prop1@25"] * 4.0),
-        ("Adult YF gDNA\n(n = 9)",
-         dew_df["A_abund@25"] * 4.0, dew_df["A_refstd@25"] * 4.0,
-         dew_df["C_const@25"] * 4.0, dew_df["Xfer@25"] * 4.0, dew_df["D_prop1@25"] * 4.0),
-        ("Adult YF FACS\n0-day-0 (n = 9)",
-         dw_facs["FACS_ab@25"] * 4.0, dew_df["A_refstd@25"] * 0.0 + np.nan,
-         dw_facs["FACS_const@25"] * 4.0, dw_facs["FACS_xfer@25"] * 4.0, dw_facs["FACS_D@25"] * 4.0),
-        ("Adult COVID RNA\n(n = 2)",
-         min_df["A_abund@25"] * 4.0, min_df["A_refstd@25"] * 4.0,
-         min_df["C_const@25"] * 4.0, min_df["D_prop1@25"] * 4.0, min_df["D_prop1@25"] * 4.0),
-    ]
-    x = np.arange(len(benches))
-    w = 0.16
-    series_meta = [
-        ("Abundance rank", 1, PALETTE["slate"]),
-        ("Const. tail (C)", 3, PALETTE["teal"]),
-        ("Cross-assay zero-shot", 4, PALETTE["coral"]),
-        ("DecrowdTCR (Prop. 1)", 5, PALETTE["navy"]),
-    ]
-    for i, (lbl, sidx, col) in enumerate(series_meta):
-        vals, errs = [], []
-        for b in benches:
-            s = b[sidx].dropna()
-            vals.append(float(s.mean()))
-            errs.append(sem_val(s))
-        ax.bar(
-            x + (i - 1.5) * w, vals, width=w, yerr=errs,
-            capsize=2.0, error_kw={"lw": 0.8, "alpha": 0.75},
-            color=col, label=lbl,
-        )
-    ax.set_xticks(x)
-    ax.set_xticklabels([b[0] for b in benches], fontsize=8.2)
-    ax.set_ylim(0, 76.0)
-    ax.set_ylabel("Labeled-hit yield at top 25 (%)")
-    ax.legend(loc="upper right", frameon=False, ncol=2, fontsize=8.0, columnspacing=0.9)
-    ax.grid(axis="y", alpha=0.18)
-    panel_label(ax, "A", x=-0.08, y=1.05)
-
-    # Panel B: Head-to-head vs OLGA-Exact ALICE & Ablations on Pogorelyy (N=6)
     ax = fig.add_subplot(gs[1, 0])
-    means_25, sems_25, means_50, labels_b, cols_b = [], [], [], [], []
-    b_items = [
-        ("Abundance rank", pog_df["A_abund@25"] * 4.0, pog_df["A_abund@50"] * 2.0, PALETTE["slate"]),
-        ("Ref. stratum", pog_df["A_refstd@25"] * 4.0, pog_df["A_refstd@50"] * 2.0, PALETTE["sky"]),
-        ("ALICE basic", ab_pog[ab_pog["method"] == "ALICE_Basic(OLGA_exact)"]["yield@25"] * 100.0,
-         ab_pog[ab_pog["method"] == "ALICE_Basic(OLGA_exact)"]["yield@50"] * 100.0, PALETTE["purple"]),
-        ("ALICE abund.", ab_pog[ab_pog["method"] == "ALICE_Abundance(OLGA_exact)"]["yield@25"] * 100.0,
-         ab_pog[ab_pog["method"] == "ALICE_Abundance(OLGA_exact)"]["yield@50"] * 100.0, "#8E6C8A"),
-        ("Curvature (B)", pog_df["B_curv@25"] * 4.0, pog_df["B_curv@50"] * 2.0, "#4F7CAC"),
-        ("Const. tail (C)", pog_df["C_const@25"] * 4.0, pog_df["C_const@50"] * 2.0, PALETTE["teal"]),
-        ("Zero-shot (DeWitt)", pog_df["Xfer@25"] * 4.0, pog_df["Xfer@50"] * 2.0, PALETTE["coral"]),
-        ("DecrowdTCR", pog_df["D_prop1@25"] * 4.0, pog_df["D_prop1@50"] * 2.0, PALETTE["navy"]),
+    rows = [
+        ("Abundance", "A_abund", None, SLATE),
+        ("ALICE Basic (full)", "alice_basic", "bundled", PURPLE),
+        ("ALICE Abund. (full)", "alice_abundance", "bundled", PURPLE),
+        ("Donor tail (B)", "B_donor", None, "#4F7CAC"),
+        ("Const. tail (C)", "C_const", None, TEAL),
+        ("DecrowdTCR", "D_prop1", None, NAVY),
+        ("ALICE Basic (1,500)", "alice_basic", "shared1500", PURPLE),
+        ("ALICE Abund. (1,500)", "alice_abundance", "shared1500", PURPLE),
     ]
-    for lbl, s25, s50, col in b_items:
-        means_25.append(float(s25.mean()))
-        sems_25.append(sem_val(s25))
-        means_50.append(float(s50.mean()))
-        labels_b.append(lbl)
-        cols_b.append(col)
-    yb = np.arange(len(labels_b))
-    ax.barh(yb + 0.17, means_25, xerr=sems_25, capsize=1.8, error_kw={"lw": 0.75, "alpha": 0.75}, height=0.33, color=cols_b, label="Top 25")
-    ax.barh(yb - 0.17, means_50, height=0.33, color=cols_b, alpha=0.50, hatch="//", label="Top 50")
-    ax.set_yticks(yb)
-    ax.set_yticklabels(labels_b, fontsize=8.0)
-    ax.invert_yaxis()
-    ax.set_xlim(0, 72.0)
-    ax.set_xlabel("Labeled-hit yield (%)")
-    ax.legend(loc="upper right", frameon=False, fontsize=8.0)
-    ax.grid(axis="x", alpha=0.18)
-    panel_label(ax, "B", x=-0.42, y=1.04)
+    ax.axhspan(2.5, 7.6, fc="#F2F5F8", zorder=0)
+    ax.axhline(2.5, ls="--", color="#9BA6AD", lw=.7)
+    for y, (_, method, eligibility, color) in enumerate(rows):
+        if eligibility:
+            sub = alice[(alice.eligibility == eligibility) & (alice.method == method)]
+            top25, top50 = [sub.loc[sub.budget == k, "hits"] * (100/k) for k in (25, 50)]
+        else:
+            top25, top50 = [pog[f"{method}@{k}"] * (100/k) for k in (25, 50)]
+        ax.barh(y, top25.mean(), height=.56, color=color, xerr=sem_val(top25),
+                capsize=1.9, error_kw={"lw": .85})
+        ax.scatter(top50.mean(), y, marker="D", s=34, fc="white", ec=color, lw=1.3, zorder=3)
+    for y, text in [(1, "Full repertoire"), (5, "Shared 1,500 shortlist")]:
+        ax.text(86.6, y, text, ha="right", va="center", rotation=90, color=SLATE, fontsize=7.2)
+    ax.set(xlim=(0, 88), ylim=(7.65, -.68), yticks=range(8),
+           yticklabels=[r[0] for r in rows], xlabel="Labeled-hit yield (%)", xticks=[0, 20, 40, 60, 80])
+    ax.tick_params(axis="y", length=0)
+    ax.legend(handles=[Patch(fc=SLATE, label="Top 25 (± s.e.m.)"),
+                       Line2D([], [], ls="none", marker="D", mfc="white", mec=SLATE, ms=5, label="Top 50")],
+              loc="lower right", bbox_to_anchor=(1, 1.015), ncol=2, borderaxespad=0)
+    ax.grid(axis="x")
+    panel_label(ax, "B", x=-.455)
 
-    # Panel C: S1 sorted-cell endpoints (denominator-decoupled rep2 vs archived)
-    ax = fig.add_subplot(gs[1, 1])
-    m_s1 = [
-        ("A_abund", "Abundance rank", PALETTE["slate"]),
-        ("alice_abundance", "ALICE abund.", PALETTE["purple"]),
-        ("D_xfer", "Zero-shot (DeWitt)", PALETTE["coral"]),
-        ("D_prop1", "DecrowdTCR", PALETTE["navy"]),
-    ]
-    endpoints = [
-        ("dext2y_vs_D15rep2", "hits@25", 25, "NS4b 2 yr\n(rep2, 25)"),
-        ("dext2y_archived_vs_scoredD15", "hits@25", 25, "NS4b 2 yr\n(orig., 25)"),
-        ("facsD15_vs_D15rep2", "hits@25", 25, "D15 FACS\n(rep2, 25)"),
-        ("facsD15_vs_D15rep2", "hits@50", 50, "D15 FACS\n(rep2, 50)"),
-    ]
-    xc = np.arange(len(endpoints))
-    wc = 0.19
-    for idx, (mkey, mlbl, col) in enumerate(m_s1):
-        vals, hits_txt = [], []
-        for lkey, hcol, budget, _ in endpoints:
-            row = s1_sens[(s1_sens["label"] == lkey) & (s1_sens["method"] == mkey)].iloc[0]
-            h = int(row[hcol])
-            vals.append(h / budget * 100.0)
-            hits_txt.append(str(h))
-        xpos = xc + (idx - 1.5) * wc
-        ax.bar(xpos, vals, width=wc, color=col, label=mlbl)
-        for xp, yv, ht in zip(xpos, vals, hits_txt):
-            ax.text(xp, yv + 0.9, ht, ha="center", va="bottom", fontsize=6.4)
-    ax.set_xticks(xc)
-    ax.set_xticklabels([e[3] for e in endpoints], fontsize=7.4)
-    ax.set_ylim(0, 68.0)
-    ax.set_ylabel("Sorted-cell labeled-hit yield (%)")
-    ax.legend(loc="upper left", frameon=False, fontsize=7.3)
-    ax.grid(axis="y", alpha=0.18)
-    panel_label(ax, "C", x=-0.20, y=1.04)
+    budgets = gs[1, 1].subgridspec(1, 2, wspace=.14)
+    endpoints = [("dext2y_vs_D15rep2", "2-yr dex.\n(≥5× enr.)"),
+                 ("facsD15_vs_D15rep2", "Day-15 FACS\n(≥5× enr.)"),
+                 ("dext2y_presence_c1", "2-yr dex.\n(≥1 mol.)"),
+                 ("facsD15_presence_c3", "Day-15 FACS\n(≥3 mol.)")]
+    left = fig.add_subplot(budgets[0])
+    right = fig.add_subplot(budgets[1], sharey=left)
+    for ax, k in [(left, 25), (right, 50)]:
+        for i, (endpoint, _) in enumerate(endpoints):
+            for dy, method, color in [(-.18, "A_abund", SLATE), (.18, "D_prop1", NAVY)]:
+                hits = int(sorts.loc[(endpoint, method), f"hits@{k}"])
+                pct = 100 * hits/k
+                ax.barh(i+dy, pct, height=.29, color=color)
+                ax.text(pct+3.5, i+dy, f"{hits}/{k}", va="center", fontsize=6.9)
+        ax.axhline(1.5, lw=.7, ls="--", color="#9BA6AD")
+        ax.set(xlim=(0, 142), ylim=(3.52, -.52), xticks=[0, 50, 100],
+               yticks=range(4), xlabel=f"Top {k} (%)")
+        ax.tick_params(axis="y", length=0)
+        ax.grid(axis="x")
+    left.set_yticklabels([r[1] for r in endpoints])
+    right.tick_params(labelleft=False)
+    left.legend(handles=[Patch(fc=SLATE, label="Abundance"), Patch(fc=NAVY, label="DecrowdTCR")],
+                loc="lower left", bbox_to_anchor=(0, 1.015), ncol=2, borderaxespad=0)
+    panel_label(left, "C", x=-.66)
+    save_both(fig, "fig2_bidirectional_and_orthogonal_validation", tight=False)
 
-    fig.subplots_adjust(left=0.15, right=0.98, top=0.95, bottom=0.09)
-    save_both(fig, "fig2_bidirectional_and_orthogonal_validation")
+def ablation_panel(ax, per_donor, paired_tests, cohort_set, name):
+    subset = donors_in_set(per_donor, cohort_set)
+    tests = paired_tests[(paired_tests["set"] == cohort_set) & (paired_tests.budget == 25)
+                         & (paired_tests.model_a == "D_prop1")].set_index("model_b")
+    is_external = cohort_set == "ext64"
+    xmax = 24 if is_external else 65
+    for y, (_, method, color) in enumerate(LADDER):
+        hits = subset[f"{method}@25"]
+        pct = hits.to_numpy()*4
+        lo, hi = cluster_boot_ci(pct, subset.cluster.to_numpy())
+        mean = pct.mean()
+        ax.errorbar(mean, y, xerr=[[mean-lo], [hi-mean]], fmt="o", ms=6, capsize=2,
+                    lw=1.2, color=color, mec="white", mew=.65)
+        ax.text(xmax*.987, y, str(int(hits.sum())), fontsize=7.4, ha="right", va="center")
+    ax.text(xmax*.987, -.66, "Hits", fontweight="bold", ha="right", va="center")
+    comparisons = ["A_abund", "B_donor", "C_const"] if is_external else ["A_abund"]
+    p_text = [f"D vs. {key[0]}: $P$ = {tests.loc[key, 'p_two_sided']:.2g}" for key in comparisons]
+    ax.text(.982, .018, "\n".join(p_text), transform=ax.transAxes, va="bottom", ha="right",
+            fontsize=7.2, linespacing=1.04)
+    ax.set(xlim=(0, xmax), ylim=(8.0, -1.05), yticks=range(6),
+           yticklabels=[row[0] for row in LADDER],
+           xticks=[0, 5, 10, 15, 20] if is_external else [0, 15, 30, 45, 60],
+           xlabel=f"Mean yield@25 (%, {name}, n = {len(subset)})")
+    ax.tick_params(axis="y", length=0)
+    for tick in ax.get_yticklabels():
+        if "$" in tick.get_text():
+            tick.set_fontsize(8.3)  # Keep math subscripts and superscripts above 6.5 pt.
+    ax.xaxis.set_label_coords(.40, -.155)
+    ax.grid(axis="x")
 
 
+@plt.rc_context(MAIN_STYLE)
 def make_fig3() -> None:
     per_donor = pd.read_csv(PROP1_DIR / "prop1_per_donor_hits_subfamily.csv")
+    tests = pd.read_csv(PROP1_DIR / "prop1_ablation_paired_tests_subfamily.csv")
     conf = pd.read_csv(P1_DIR / "conformal_resting_abstention_per_sample.csv")
-
-    fig = plt.figure(figsize=(7.0, 7.6))
-    gs = fig.add_gridspec(3, 2, height_ratios=[0.95, 1.0, 1.0], hspace=0.62, wspace=0.34)
-
-    # Panel A: Multi-Cohort Yield@25 across all 7 cohorts (full top row, 79 evaluable donors)
+    pub = donors_in_set(per_donor, "pub79")
+    fig = plt.figure(figsize=(7.0, 7.35))
+    gs = fig.add_gridspec(3, 2, height_ratios=[1.15, 1, 1], hspace=.52, wspace=.38,
+                          left=.088, right=.98, bottom=.083, top=.95)
     ax = fig.add_subplot(gs[0, :])
-    pub_a = donors_in_set(per_donor, "pub79")
-    cohort_order = [
-        ("pogorelyy_yf", "Pogorelyy\nYF (6)"),
-        ("dewitt_yf", "DeWitt\nYF (9)"),
-        ("minervina_covid", "Minervina\nCOVID (2)"),
-        ("immunecode_isb", "ISB\nCOVID (27)"),
-        ("immunecode_nih", "NIH\nCOVID (12)"),
-        ("immunecode_dls", "DLS\nCOVID (18)"),
-        ("immunecode_huniv", "HUniv\nCOVID (5)"),
-    ]
-    present = [(c, lbl) for c, lbl in cohort_order if c in set(pub_a["cohort"])]
-    xa = np.arange(len(present))
-    wa = 0.19
-    for idx, (col_key, mlbl, col) in enumerate([
-        ("A_abund@25", "Abundance rank", PALETTE["slate"]),
-        ("A_refstd@25", "Ref. stratum", PALETTE["sky"]),
-        ("C_const@25", "Const. tail (C)", PALETTE["teal"]),
-        ("D_prop1@25", "DecrowdTCR", PALETTE["navy"]),
-    ]):
-        vals, errs = [], []
-        for c, _ in present:
-            s = pub_a[pub_a["cohort"] == c][col_key] * 4.0
-            vals.append(float(s.mean()))
-            errs.append(sem_val(s))
-        ax.bar(
-            xa + (idx - 1.5) * wa, vals, width=wa, yerr=errs,
-            capsize=1.8, error_kw={"lw": 0.75, "alpha": 0.75},
-            color=col, label=mlbl,
-        )
-    ax.set_xticks(xa)
-    ax.set_xticklabels([lbl for _, lbl in present], fontsize=7.5)
-    ax.set_ylim(0, 70.0)
-    ax.set_ylabel("Labeled-hit yield@25 (%)")
-    ax.legend(loc="upper right", frameon=False, ncol=2, fontsize=7.2)
-    ax.grid(axis="y", alpha=0.18)
-    panel_label(ax, "A", x=-0.08, y=1.05)
+    pos = ax.get_position()
+    ax.set_position([.207, pos.y0, .773, pos.height])
+    groups = [("pogorelyy_yf", "Pogorelyy YF"), ("dewitt_yf", "DeWitt YF"),
+              ("minervina_covid", "Minervina COVID"), ("immunecode_isb", "ISB COVID"),
+              ("immunecode_nih", "NIH COVID"), ("immunecode_dls", "DLS COVID"),
+              ("immunecode_huniv", "HUniv COVID")]
+    tie_color = "#8A99A3"
+    yrows = [0, .38, 1.03, 1.45, 1.96, 2.44, 2.88]
+    ax.set_ylim(3.15, -.36)
+    points_per_y = ax.get_position().height * fig.get_figheight() * 72 / abs(np.diff(ax.get_ylim())[0])
+    labels = []
+    ax.vlines([0, 0], [-.10, .88], [.58, 3.15], color=SLATE, lw=.85, ls="--")
+    for (key, name), y in zip(groups, yrows):
+        sub = pub[pub.cohort == key]
+        labels.append(f"{name} (n = {len(sub)})")
+        abundance, decrowd = sub["A_abund@25"]*4, sub["D_prop1@25"]*4
+        gains = decrowd - abundance
+        for gain, count in gains.value_counts().items():
+            color = NAVY if gain > 0 else (CRIMSON if gain < 0 else tie_color)
+            # Only the categorical coordinate moves. Give dense stacks wider
+            # glyphs at the same exact gain to keep each donor visible in print.
+            half_height = min(.18, .044*(count-1))
+            offsets = np.linspace(-half_height, half_height, count)
+            size = min(3.7, .79 * points_per_y * 2*half_height / (count-1)) if count > 1 else 3.7
+            marker = matplotlib.markers.MarkerStyle("o").transformed(
+                matplotlib.transforms.Affine2D().scale(max(1, 2.7/size), 1))
+            ax.plot(np.full(count, gain), y+offsets, ls="none", marker=marker,
+                    ms=size, mew=0, color=color)
+            if gain == 0 and count >= 10:
+                ax.text(-8.5, y, f"{count} ties", ha="right", va="center", color=SLATE, fontsize=7.2)
+        if key == "minervina_covid":
+            for donor, gain in zip(sub.donor, gains):
+                left = gain == gains.max()
+                ax.annotate(f"{donor.split('_')[-1]} {gain:+.0f}", (gain, y),
+                            (-4 if left else 4, 0), textcoords="offset points",
+                            ha="right" if left else "left", va="center", color=NAVY, fontsize=7.2)
+        mean = gains.mean()
+        ax.vlines(mean, y+.062, y+.200, color="#24282A", lw=1.1)
+        ax.plot(mean, y+.13, "D", ms=4.3, mfc=GOLD, mec="#24282A", mew=.8)
+        ax.text(92, y, f"{abundance.mean():.1f}→{decrowd.mean():.1f}%", ha="right", va="center")
+    ax.axhline(.62, color="#9BA6AD", ls="--", lw=.7)
+    ax.text(-42, -.22, "Development (YF)", va="center", color=SLATE, fontweight="bold")
+    ax.text(-42, .76, "External SARS-CoV-2 (frozen weights)", va="center", color=SLATE,
+            fontweight="bold")
+    ax.text(92, -.22, "Mean A → D", ha="right", va="center", fontweight="bold")
+    ax.set(xlim=(-44, 94), xticks=[-40, -20, 0, 20, 40, 60],
+           yticks=yrows, yticklabels=labels, xlabel="Paired yield@25 gain, DecrowdTCR − abundance (pp)")
+    ax.tick_params(axis="y", length=0)
+    ax.spines["bottom"].set_bounds(-40, 64)
+    keys = [Line2D([], [], ls="none", marker="o", ms=4.3, color=c, label=l) for c, l in
+            [(NAVY, "Gain (>0)"), (tie_color, "Tie (0)"), (CRIMSON, "Loss (<0)")]]
+    keys.append(Line2D([], [], ls="none", marker="D", ms=4.5, mfc=GOLD, mec="#24282A", label="Cohort mean"))
+    ax.legend(handles=keys, loc="lower right", bbox_to_anchor=(1, 1.02), ncol=4, borderaxespad=0)
+    panel_label(ax, "A", x=-.25, y=1.02)
 
-    # Panels B-C: nested A -> A+ -> B -> C(const alpha) -> D(Prop. 1 Bayes) ladder
-    ax = fig.add_subplot(gs[1, 0])
-    ladder_panel(ax, per_donor, "ext64", 25, "ext. COVID-19", show_legend=False)
-    panel_label(ax, "B", x=-0.18, y=1.05)
-    ax = fig.add_subplot(gs[1, 1])
-    ladder_panel(ax, per_donor, "yf15", 25, "yellow fever", show_legend=False)
-    panel_label(ax, "C", x=-0.18, y=1.05)
+    for col, (key, name, letter) in enumerate([("ext64", "ext. COVID-19", "B"),
+                                                ("yf15", "yellow fever", "C")]):
+        ax = fig.add_subplot(gs[1, col])
+        pos = ax.get_position()
+        ax.set_position([pos.x0+.072, pos.y0, pos.width-.072, pos.height])
+        ablation_panel(ax, per_donor, tests, key, name)
+        panel_label(ax, letter, x=-.48, y=1.02)
 
-    # Panel D: Performance by Endogenous Dominant-Clone Concentration Omega(R) Tertile
     ax = fig.add_subplot(gs[2, 0])
-    pub = donors_in_set(per_donor, "pub79").copy()
-    pub["omega_tertile"] = pd.qcut(
-        pub["omega"], q=3,
-        labels=["T1: low\n(n = 27)", "T2: mid\n(n = 26)", "T3: high\n(n = 26)"],
-    )
-    for col_k in ("A_abund@25", "C_const@25", "D_prop1@25"):
-        pub[col_k + "_pct"] = pub[col_k] * 4.0
-    cols_b = ["A_abund@25_pct", "C_const@25_pct", "D_prop1@25_pct"]
-    grp_m = pub.groupby("omega_tertile", observed=False)[cols_b].mean()
-    grp_se = pub.groupby("omega_tertile", observed=False)[cols_b].agg(sem_val)
-    xb = np.arange(len(grp_m))
-    wb = 0.24
-    for i, (col_name, lbl, col) in enumerate([
-        ("A_abund@25_pct", "Abundance rank", PALETTE["slate"]),
-        ("C_const@25_pct", "Const. tail (C)", PALETTE["teal"]),
-        ("D_prop1@25_pct", "DecrowdTCR", PALETTE["crimson"]),
-    ]):
-        ax.bar(
-            xb + (i - 1.0) * wb, grp_m[col_name].values, width=wb,
-            yerr=grp_se[col_name].values, capsize=2.0, error_kw={"lw": 0.8, "alpha": 0.75},
-            color=col, label=lbl,
-        )
-    ax.set_xticks(xb)
-    ax.set_xticklabels(grp_m.index.tolist(), fontsize=7.4)
-    ax.set_ylim(0, 34.0)
-    ax.set_ylabel("Labeled-hit yield@25 (%)")
-    ax.legend(loc="upper right", frameon=False, fontsize=7.0)
-    ax.grid(axis="y", alpha=0.18)
-    panel_label(ax, "D", x=-0.18, y=1.05)
+    pub["tertile"] = pd.qcut(pub.omega, 3, labels=["T1: low", "T2: mid", "T3: high"])
+    grouped = pub.groupby("tertile", observed=False)
+    xs = np.arange(3)
+    w = .235
+    tops = []
+    for i, (key, name, color) in enumerate([("A_abund", "Abundance rank", SLATE),
+                                             ("C_const", "Const. tail (C)", TEAL),
+                                             ("D_prop1", "DecrowdTCR", NAVY)]):
+        yields = 4*grouped[key+"@25"].agg(["mean", "sem"])
+        ax.bar(xs+(i-1)*w, yields["mean"], width=w*.94, yerr=yields["sem"], capsize=2,
+               color=color, label=name, error_kw={"lw": .8})
+        tops.append((yields["mean"]+yields["sem"]).to_numpy())
+    ratios = grouped["D_prop1@25"].sum()/grouped["A_abund@25"].sum()
+    for x, top, ratio in zip(xs, np.max(tops, axis=0), ratios):
+        y = top + 1.15
+        ax.plot([x-w, x-w, x+w, x+w], [y-.55, y, y, y-.55], color=SLATE, lw=.65)
+        ax.text(x, y+.38, f"{ratio:.2f}×", ha="center", va="bottom", color=NAVY, fontweight="bold")
+    ax.set(xticks=xs, xticklabels=[f"{label}\n(n = {n})" for label, n in grouped.size().items()],
+           ylim=(0, 36), ylabel="Labeled-hit yield@25 (%)", xlabel="Crowding tertile, Ω(R)")
+    ax.grid(axis="y")
+    ax.legend(loc="upper right", borderpad=0, labelspacing=.12)
+    panel_label(ax, "D", x=-.195)
 
-    # Panel E: Donor-Disjoint Assay-Matched Conformal Resting-Blood Abstention
     ax = fig.add_subplot(gs[2, 1])
-    cats = [
-        ("gDNA_ImmunoSEQ", "Resting_Unstimulated", "gDNA\nresting\n(day 0)"),
-        ("gDNA_ImmunoSEQ", "Active_Acute_Peak", "gDNA\nactive\n(day 14)"),
-        ("UMI_RNA_MIGEC", "Resting_Unstimulated", "UMI-RNA\nresting\n(pre-exp.)"),
-        ("UMI_RNA_MIGEC", "Active_Acute_Peak", "UMI-RNA\nactive\n(day 15)"),
-    ]
-    data_p = [conf[(conf["assay"] == a) & (conf["state"] == s)]["conformal_p"].values for a, s, _ in cats]
-    bp = ax.boxplot(data_p, patch_artist=True, widths=0.46, showfliers=False)
-    box_cols = [PALETTE["slate"], PALETTE["crimson"], PALETTE["slate"], PALETTE["coral"]]
-    for patch, col in zip(bp["boxes"], box_cols):
-        patch.set_facecolor(col)
-        patch.set_alpha(0.62)
-    for idx_c, vals in enumerate(data_p, start=1):
-        jitter = np.linspace(-0.08, 0.08, len(vals)) if len(vals) > 1 else [0.0]
-        ax.scatter(np.full(len(vals), idx_c) + jitter, vals, s=22, color="black", alpha=0.72, zorder=4)
-    ax.axhline(0.10, color=PALETTE["crimson"], ls="--", lw=1.2, label=r"Nominal $\alpha = 0.10$")
-    ax.set_xticks([1, 2, 3, 4])
-    ax.set_xticklabels([c[2] for c in cats], fontsize=7.2)
-    ax.set_ylim(0, 1.12)
-    ax.set_ylabel("Reference-tail $P$ value")
-    ax.legend(loc="upper right", frameon=False, fontsize=7.1)
-    ax.grid(axis="y", alpha=0.18)
-    panel_label(ax, "E", x=-0.18, y=1.05)
+    states = ["Resting_Unstimulated", "Active_Acute_Peak"]
+    xlabels = []
+    for assay, start, color, label, times in [
+        ("gDNA_ImmunoSEQ", 0., NAVY, "gDNA", ("day 0", "day 14")),
+        ("UMI_RNA_MIGEC", 2.2, CORAL, "UMI-RNA", ("pre-exp.", "day 15")),
+    ]:
+        pairs = conf[conf.assay == assay].pivot(index=["cohort", "donor"], columns="state",
+                                               values="conformal_p")[states]
+        if pairs.isna().any().any():
+            raise ValueError(f"Incomplete resting/acute pair in {assay}")
+        offsets = np.linspace(-.05, .05, len(pairs))
+        for offset, (rest, acute) in zip(offsets, pairs.to_numpy()):
+            xx = np.array([start, start+1]) + offset
+            ax.plot(xx, [rest, acute], color="#7F8C9B", lw=.9, alpha=.75)
+            ax.scatter(xx, [rest, acute], s=22, edgecolor="white", lw=.4, zorder=3,
+                       color=[CRIMSON if rest <= .1 else SLATE, CRIMSON if acute <= .1 else color])
+        for x, median in zip([start, start+1], pairs.median()):
+            ax.hlines(median, x-.16, x+.16, lw=2.1, color="#272C30", zorder=4)
+        xlabels += [f"{label}\n{t}" for t in times]
+    ax.axvline(1.6, ls="--", lw=.65, color="#B6C0C6")
+    ax.axhline(.1, color=CRIMSON, lw=1.0, ls="--")
+    ax.text(.50, .014, "Reference-tail $P$ = 0.10", transform=ax.transAxes,
+            ha="center", va="bottom", color=CRIMSON)
+    ax.set(xlim=(-.35, 3.55), ylim=(-.13, 1.08), yticks=[0, .25, .5, .75, 1],
+           xticks=[0, 1, 2.2, 3.2], xticklabels=xlabels, ylabel="Reference-tail $P$ value")
+    panel_label(ax, "E", x=-.19)
+    save_both(fig, "fig3_multicohort_covid_and_ceiling_strata", tight=False)
 
-    fig.subplots_adjust(left=0.09, right=0.98, top=0.96, bottom=0.07)
-    save_both(fig, "fig3_multicohort_covid_and_ceiling_strata")
-
-
+@plt.rc_context(MAIN_STYLE)
 def make_fig4() -> None:
-    ana = pd.read_csv(DEPTH_DIR / "analytical_wave_phase_transition.csv")
+    analytical = pd.read_csv(DEPTH_DIR / "analytical_wave_phase_transition.csv")
     emp = pd.read_csv(PROP1_DIR / "prop1_downsampling_curve.csv")
     hpv_raw = pd.read_csv(PROP1_DIR / "prop1_hpv_til.csv")
-    hpv_pos = hpv_raw[hpv_raw["label"] == "is_pos"]
-    hpv_piv = hpv_pos.pivot(index=["sample", "total_cells_N"], columns="method", values="hits@25").reset_index()
-    hpv_piv["lift_pp"] = (hpv_piv["D_prop1"] - hpv_piv["A_abund"]) * 4.0
-    p3_long = pd.read_csv(THEORY_DIR / "prop3_longitudinal_day0_to_acute_omega.csv")
-    t_sum = json.loads((THEORY_DIR / "theory_summary.json").read_text())
+    hpv = hpv_raw.query("label == 'is_pos' and barcode_rule == 'first_valid_TRB'").pivot(
+        index=["sample", "total_cells_N"], columns="method", values="hits@25").reset_index()
+    longitudinal = pd.read_csv(THEORY_DIR / "prop3_longitudinal_day0_to_acute_omega.csv")
+    wave = pd.read_csv(THEORY_DIR / "prop3_exact_wave_dilution_decomposition.csv")
+    theory = json.loads((THEORY_DIR / "theory_summary.json").read_text())
 
-    fig = plt.figure(figsize=(7.0, 5.55))
-    gs = fig.add_gridspec(2, 2, hspace=0.45, wspace=0.35)
-
-    # Panel A: Proposition 2 Analytical Wave Collision Horizon
+    fig = plt.figure(figsize=(7.0, 5.95))
+    gs = fig.add_gridspec(2, 2, left=.09, right=.976, bottom=.095, top=.868,
+                          hspace=.46, wspace=.36)
     ax = fig.add_subplot(gs[0, 0])
-    for f_sec, col, lbl in [
-        (1e-5, PALETTE["slate"], r"$f_{\mathrm{sec}} = 10^{-5}$"),
-        (3e-5, PALETTE["navy"], r"$f_{\mathrm{sec}} = 3\times 10^{-5}$"),
-        (5e-5, PALETTE["teal"], r"$f_{\mathrm{sec}} = 5\times 10^{-5}$"),
-        (1e-4, PALETTE["coral"], r"$f_{\mathrm{sec}} = 10^{-4}$"),
-    ]:
-        sub = ana[np.isclose(ana["secondary_lineage_freq"], f_sec)].sort_values("depth_N")
-        ax.plot(sub["depth_N"], sub["prob_detect_wave_ge2"] * 100.0, marker="o", markersize=3.8, lw=1.8, color=col, label=lbl)
-    ax.axvspan(2000, 6500, color=PALETTE["slate"], alpha=0.14)
-    ax.axvline(t_sum["N_50pct_at_3e-5"], color=PALETTE["crimson"], ls="--", lw=1.2)
-    ax.text(3650, 96, "Shallow\nscTCR\n(2–6.5k)", fontsize=7.6, color=PALETTE["slate"], ha="center", va="top")
-    ax.text(42000, 104.5, r"$N_{50\%} = 35{,}932$", fontsize=8.4, color=PALETTE["crimson"], ha="left", va="bottom")
-    ax.set_xscale("log")
-    ax.set_xlim(1500, 750000)
-    ax.set_ylim(-5, 118)
-    ax.set_xlabel(r"Sequenced molecules or cells $N$", fontsize=9.0)
-    ax.set_ylabel(r"Wave detection $P(C_{\mathrm{sec}} \geq 2)$ (%)", fontsize=9.0)
-    ax.legend(loc="lower right", frameon=True, facecolor="white", framealpha=0.90, edgecolor="none", fontsize=8.2)
-    ax.grid(alpha=0.18)
-    panel_label(ax, "A", x=-0.20, y=1.05)
+    dmin, dmax = hpv.total_cells_N.agg(["min", "max"])
+    ax.axvspan(dmin, dmax, fc="#E9ECEE", zorder=0)
+    for freq, color, label in [(1e-5, SLATE, "10⁻⁵"), (3e-5, NAVY, "3 × 10⁻⁵"),
+                               (5e-5, TEAL, "5 × 10⁻⁵"), (1e-4, CORAL, "10⁻⁴")]:
+        curve = analytical[analytical.secondary_lineage_freq == freq].sort_values("depth_N")
+        ax.plot(curve.depth_N, curve.prob_detect_wave_ge2*100, "-o", ms=3.4, lw=1.4,
+                color=color, label=label)
+    threshold = theory["N_50pct_min_integer"]
+    ax.axvline(threshold, color=CRIMSON, ls="--", lw=1.05)
+    ax.hlines(50, 1500, threshold, color=CRIMSON, ls=":", lw=.85)
+    ax.text(np.sqrt(dmin*dmax), 98, f"HPV TILs\n({dmin/1000:.1f}–{dmax/1000:.1f}k)",
+            va="top", ha="center", color=SLATE)
+    ax.text(5.4e4, 12, rf"$N_{{50\%}}$ = {threshold:,}", color=CRIMSON, fontsize=8.35)
+    ax.set(xscale="log", xlim=(1500, 750000), ylim=(-5, 114),
+           xlabel=r"Sequenced molecules or cells $N$", ylabel=r"Wave detection $P_{\mathrm{wave}}(N)$ (%)")
+    ax.legend(loc="lower center", bbox_to_anchor=(.5, 1.01), ncol=2,
+              title=r"Secondary lineage frequency $f_{\mathrm{sec}}$", title_fontsize=8.35)
+    ax.grid(axis="y")
+    panel_label(ax, "A", x=-.19, y=1.22)
 
-    # Panel B: Empirical Hypergeometric Downsampling + HPV+ HNSCC Single-Cell TIL Overlay
     ax = fig.add_subplot(gs[0, 1])
-    for coh, col, lbl in [
-        ("Pogorelyy_YF", PALETTE["teal"], "Bulk YF (n = 6)"),
-        ("Minervina_COVID", PALETTE["crimson"], "Bulk COVID (n = 2)"),
-    ]:
-        grp = emp[emp["cohort"] == coh].groupby("depth_N")["lift_yield25_pp"]
-        m_v = grp.mean().reset_index()
-        s_v = grp.agg(sem_val).to_numpy()
-        ax.plot(m_v["depth_N"], m_v["lift_yield25_pp"], marker="o", markersize=4.0, lw=1.9, color=col, label=lbl)
-        ax.fill_between(m_v["depth_N"], m_v["lift_yield25_pp"] - s_v, m_v["lift_yield25_pp"] + s_v, color=col, alpha=0.12)
+    for cohort, color, name in [("Pogorelyy_YF", TEAL, "Bulk YF"),
+                                ("Minervina_COVID", CRIMSON, "Bulk COVID")]:
+        sub = emp[emp.cohort == cohort].sort_values("depth_N")
+        means = sub.groupby("depth_N").lift_yield25_pp.agg(["mean", "sem"])
+        ax.plot(means.index, means["mean"], "-o", ms=3.8, lw=1.55, color=color,
+                label=f"{name} (n = {sub.donor.nunique()})")
+        if cohort == "Pogorelyy_YF":
+            ax.fill_between(means.index, (means["mean"]-means["sem"]).to_numpy(),
+                            (means["mean"]+means["sem"]).to_numpy(), color=color, alpha=.16)
+        else:
+            for donor, curve in sub.groupby("donor"):
+                ax.plot(curve.depth_N, curve.lift_yield25_pp, ls="--", lw=1, color=color, alpha=.75)
+                end = curve.iloc[-1]
+                ax.annotate(donor, (end.depth_N, end.lift_yield25_pp), (3, 0),
+                            textcoords="offset points", va="center", color=color, fontweight="bold")
+    ax.scatter(hpv.total_cells_N, 4*(hpv.D_prop1-hpv.A_abund), marker="D", s=44,
+               fc=GOLD, ec="black", lw=.7, label=f"HPV⁺ scTCR ({len(hpv)} biopsies)", zorder=5)
+    ax.axhline(0, ls=":", lw=.75, color=SLATE)
+    ax.set(xscale="log", xlim=(1500, 850000), ylim=(-16, 68), ylabel="Yield@25 gain vs. abundance (pp)",
+           xlabel=r"Sequenced molecules or cells $N$")
+    ax.grid(axis="y")
+    ax.legend(loc="upper left", borderpad=.05)
+    panel_label(ax, "B", x=-.18, y=1.22)
 
-    ax.scatter(
-        hpv_piv["total_cells_N"], hpv_piv["lift_pp"],
-        s=55, marker="D", color=PALETTE["gold"], edgecolors="black", lw=0.8, zorder=5,
-        label=r"HPV$^+$ scTCR (6 biopsies, 3 pts)",
-    )
-    ax.axhline(0.0, color="gray", ls=":", lw=1.0)
-    ax.set_xscale("log")
-    ax.set_xlabel(r"Sequenced molecules or cells $N$", fontsize=9.0)
-    ax.set_ylabel("Yield@25 gain vs. abund. (pp)", fontsize=9.0)
-    ax.legend(loc="upper left", frameon=False, fontsize=8.2)
-    ax.grid(alpha=0.18)
-    panel_label(ax, "B", x=-0.20, y=1.05)
+    # Use compact decimal depth ticks. This also avoids tiny log-axis exponents.
+    for depth_ax in fig.axes[:2]:
+        depth_ax.set_xticks([2000, 10000, 50000, 250000], ["2k", "10k", "50k", "250k"])
+        depth_ax.tick_params(axis="x", which="minor", bottom=False)
 
-    # Panel C: Proposition 3 Polyclonal Dilution Law (centered bottom)
-    ax = fig.add_axes([0.24, 0.09, 0.56, 0.35])
-    for coh, col, lbl in [
-        ("Pogorelyy_YF", PALETTE["teal"], r"Pogorelyy YF (day $0 \rightarrow 15$)"),
-        ("DeWitt_YF", PALETTE["navy"], r"DeWitt YF (day $0 \rightarrow 14$)"),
-    ]:
-        sub = p3_long[p3_long["cohort"] == coh]
-        ax.scatter(sub["omega_day0"], sub["delta_omega"], s=45, color=col, alpha=0.85, edgecolors="black", lw=0.6, label=lbl)
-    ax.axhline(0.0, color=PALETTE["crimson"], ls="--", lw=1.2, label=r"$\Delta\Omega = 0$")
-    ax.axvline(-1.42, color=PALETTE["gold"], ls=":", lw=1.4, label=r"High ceiling ($\Omega_0 > -1.42$)")
-    ax.set_xlabel(r"Pre-vaccination ceiling $\Omega(R_0)$", fontsize=9.0)
-    ax.set_ylabel(r"Acute shift $\Delta\Omega = \Omega_{\mathrm{acute}} - \Omega_0$", fontsize=9.0)
-    ax.legend(loc="lower left", frameon=False, fontsize=8.4)
-    ax.grid(alpha=0.18)
-    panel_label(ax, "C", x=-0.16, y=1.05)
+    ax = fig.add_subplot(gs[1, 0])
+    legend = []
+    for cohort, color, name in [("Pogorelyy_YF", TEAL, "Pogorelyy YF"), ("DeWitt_YF", NAVY, "DeWitt YF")]:
+        sub = longitudinal[longitudinal.cohort == cohort]
+        legend.append(Line2D([], [], color=color, marker="o", ms=3.5, label=f"{name} ({len(sub)})"))
+        for row in sub.itertuples():
+            ax.plot([0, 1], [row.omega_day0, row.omega_acute], ls="-" if row.net_diluted else "--",
+                    marker="o", ms=3.4, lw=1.05, alpha=.85, color=color)
+    cutoff = -1.42
+    high = longitudinal[longitudinal.omega_day0 > cutoff]
+    decline = longitudinal.net_diluted
+    ax.axhline(cutoff, color=GOLD, ls=":", lw=1.15)
+    ax.text(.98, .035, f"Ω₀ = −{abs(cutoff):.2f} ({high.net_diluted.sum()}/{len(high)} decline above)",
+            transform=ax.transAxes, ha="right", color="#805600")
+    ax.text(.50, .965, f"{decline.sum()}/{len(decline)} ({100*decline.mean():.1f}%) decline",
+            transform=ax.transAxes, ha="center", va="top")
+    ax.set(xlim=(-.25, 1.25), ylim=(-3.15, -.46), xticks=[0, 1], xticklabels=["Day 0", "Acute\n(d14 / d15)"],
+           ylabel=r"Dominant-clone concentration $\Omega(R)$")
+    ax.legend(handles=legend, loc="lower center", bbox_to_anchor=(.50, 1.012), ncol=2)
+    ax.grid(axis="y")
+    panel_label(ax, "C", x=-.19, y=1.04)
 
-    fig.subplots_adjust(left=0.10, right=0.98, top=0.94, bottom=0.09)
-    save_both(fig, "fig4_depth_phase_transition_and_dilution")
+    ax = fig.add_subplot(gs[1, 1])
+    delta = wave.wave_influx_Delta
+    baseline = (2+delta) * 10**wave.log10_pC2_bg
+    influx = delta * wave.wave_Herfindahl_HW
+    below = influx < baseline
+    matches = below == wave.observed_dilutes_bg
+    if not matches.all():
+        raise ValueError("Wave phase plane disagrees with the observed dilution signs")
+    limits = [1e-5, 3e-2]
+    ax.set(xscale="log", yscale="log", xlim=limits, ylim=limits,
+           xlabel=r"Baseline term $(2+\Delta)\,p_{C2}^{(0)}$", ylabel=r"Wave term $\Delta\cdot H_{\mathcal{W}}$")
+    ax.fill_between(limits, limits[0], limits, fc="#E7F4F1", zorder=0)
+    ax.fill_between(limits, limits, limits[1], fc="#F4F1EE", zorder=0)
+    ax.plot(limits, limits, ls="--", lw=1, color=CRIMSON)
+    ax.text(.84, .90, "$y = x$", transform=ax.transAxes, color=CRIMSON, ha="right")
+    handles = []
+    for cohort, shape, color, label in [("Pogorelyy_YF", "o", TEAL, "Pogorelyy YF"),
+                                         ("DeWitt_YF", "s", NAVY, "DeWitt YF"),
+                                         ("Minervina_COVID", "D", CRIMSON, "Minervina COVID")]:
+        group = wave.cohort == cohort
+        ax.scatter(baseline[group], influx[group], marker=shape, s=22, edgecolors=color, lw=.95,
+                   facecolors=np.where(wave.loc[group, "observed_dilutes_bg"], color, "white"), zorder=3)
+        handles.append(Line2D([], [], ls="none", marker=shape, ms=4.2, color=color,
+                              label=f"{label} ({group.sum()})"))
+    ax.legend(handles=handles, loc="lower center", bbox_to_anchor=(.51, 1.01), ncol=2, handlelength=.7)
+    ax.text(.035, .965, f"Concentration ({(~below).sum()}/{len(wave)})", transform=ax.transAxes,
+            color=SLATE, va="top")
+    ax.text(.965, .033, f"Dilution ({below.sum()}/{len(wave)})", transform=ax.transAxes,
+            color=TEAL, ha="right")
+    ax.text(.035, .852, f"{matches.sum()}/{len(wave)} exact match", transform=ax.transAxes, va="top")
+    for axis in (ax.xaxis, ax.yaxis):
+        axis.set_ticks([1e-5, 1e-4, 1e-3, 1e-2], labels=["10⁻⁵", "10⁻⁴", "10⁻³", "10⁻²"])
+    ax.minorticks_off()
+    panel_label(ax, "D", x=-.18, y=1.04)
+    save_both(fig, "fig4_depth_phase_transition_and_dilution", tight=False)
+
+def t1d_contrasts():
+    reps = pd.read_csv(P2_REP_TSV, sep="\t")
+    sub = reps[reps.selected_primary & (reps.pc2 > 0) & (reps.templates >= 2)
+               & reps.arm.isin(["case_t1d", "control_unrelated"])].dropna(subset=["age_min", "age_max"]).copy()
+    sub["age"] = (sub.age_min + sub.age_max)/2
+    sub["age_squared"] = sub.age**2
+    sub["case"] = (sub.arm == "case_t1d").astype(float)
+    sub["male"] = (sub.sex.str.strip().str.lower() == "male").astype(float)
+    sub["log_depth"] = np.log10(sub.templates)
+    sub["frac_nonproductive"] = sub.frac_nonproductive.fillna(0)
+    covariates = ["case", "log_depth", "frac_nonproductive", "male"]
+    for cohort in ["rawat_c1", "karakus"]:
+        group = sub[sub.cohort == cohort]
+        ages = group.groupby("arm").age.quantile([.05, .95]).unstack()
+        overlap = group[group.age.between(ages[.05].max(), ages[.95].min())]
+        estimates, errors = [], []
+        for frame, age_terms in [(group, []), (group, ["age"]), (group, ["age", "age_squared"]),
+                                 (overlap, ["age"])]:
+            design = np.column_stack([np.ones(len(frame)), frame[covariates+age_terms]])
+            beta, se = ols_hc3(design, np.log10(frame.pc2.to_numpy()))
+            estimates.append(beta[1])
+            errors.append(1.96*se[1])
+        yield cohort, len(group), len(overlap), np.array(estimates), np.array(errors)
 
 
+@plt.rc_context(MAIN_STYLE)
 def make_fig5() -> None:
-    """Figure 5: Public-repository measurement hazards & canonicalization invariants."""
-    seam = pd.read_csv(P1_CALLING_SEAM / "results" / "fixed_budget_yield_at50.csv").set_index("configuration")
-    aud = pd.read_csv(P1_DIR / "immunecode_autologous_identity_audit.csv")
-
-    rows = []
-    with P2_REP_TSV.open() as fh:
-        for r in csv.DictReader(fh, delimiter="\t"):
-            if r["selected_primary"] not in ("True", "true", "1"):
-                continue
-            pc2 = float(r["pc2"]) if r["pc2"] else 0.0
-            tem = float(r["templates"]) if r["templates"] else 0.0
-            if pc2 <= 0 or tem < 2 or not r["age_min"]:
-                continue
-            age = 0.5 * (float(r["age_min"]) + float(r["age_max"]))
-            rows.append({
-                "cohort": r["cohort"], "arm": r["arm"], "age": age,
-                "y": math.log10(pc2), "ld": math.log10(tem),
-                "nip": float(r["frac_nonproductive"] or 0.0),
-                "male": 1.0 if (r["sex"] or "").strip().lower() == "male" else 0.0,
-            })
-    t1d_df = pd.DataFrame(rows)
-
+    rescue = pd.read_csv(AUDIT_DIR / "seam_paralog_rescue_summary.csv").set_index("configuration")
+    audit = pd.read_csv(P1_DIR / "immunecode_autologous_identity_audit.csv")
     fig = plt.figure(figsize=(7.0, 5.55))
-    gs = fig.add_gridspec(2, 2, height_ratios=[1.0, 1.0], hspace=0.44, wspace=0.48)
-
-    # Panel A: V-caller & TRBV paralog label-matching seam on Donor S2 (budget = 50)
+    gs = fig.add_gridspec(2, 2, width_ratios=[1, 1.08], height_ratios=[1, 1.18], wspace=.38,
+                          hspace=.48, left=.166, right=.983, top=.916, bottom=.094)
     ax = fig.add_subplot(gs[0, 0])
-    paralog_res = pd.read_csv(AUDIT_DIR / "seam_paralog_rescue_summary.csv").set_index("configuration")
-    cfg_labels = [
-        "MIGEC / Pub.\n(NT+V+J)",
-        "Pub. / Pub.\n(NT+V+J)",
-        "Pub. / Pub.\n(Omer V-sets)",
-        "Pub. / Pub.\n(V-subfamily)",
-        "MIGEC / MIGEC\n(NT+V+J)",
-        "Pub. / MIGEC\n(NT+V+J)",
-    ]
-    lifts_a = [
-        float(seam.loc["RA", "yield_lift_percentage_points"]),
-        float(paralog_res.loc["AA_exact_nt_v_j", "yield_lift_pp"]),
-        float(paralog_res.loc["AA_omer_indistinguishable", "yield_lift_pp"]),
-        float(paralog_res.loc["AA_subfamily_canonical", "yield_lift_pp"]),
-        float(seam.loc["RR", "yield_lift_percentage_points"]),
-        float(seam.loc["AR", "yield_lift_percentage_points"]),
-    ]
-    cols_a = [PALETTE["slate"], PALETTE["sky"], PALETTE["purple"], PALETTE["teal"], PALETTE["gold"], PALETTE["crimson"]]
-    ya = np.arange(len(cfg_labels))
-    ax.barh(ya, lifts_a, height=0.52, color=cols_a, edgecolor="black", lw=0.5)
-    ax.axvline(0.0, color="black", lw=0.9)
-    ax.set_yticks(ya)
-    ax.set_yticklabels(cfg_labels, fontsize=7.8)
-    ax.invert_yaxis()
-    ax.set_xlim(-6.0, 28.0)
-    ax.set_xlabel("Yield@50 lift vs. abund. (pp)")
-    ax.grid(axis="x", alpha=0.18)
-    panel_label(ax, "A", x=-0.42, y=1.05)
+    rules = [("AA_exact_nt_v_j", "Exact nt + V + J", SKY, ""),
+             ("AA_omer_indistinguishable", "Omer et al. V-sets", PURPLE, "+TRBV3-1/3-2, 12-3/12-4"),
+             ("AA_subfamily_canonical", "Whole V subfamily", TEAL, "+TRBV6-1/6-5")]
+    baseline = rescue.loc[rules[0][0]]
+    ax.axvline(baseline.abundance_hits, color=SLATE, lw=1, ls="--")
+    ax.text(baseline.abundance_hits+.25, -.64, f"Abundance = {int(baseline.abundance_hits)}/{int(baseline.budget)}",
+            color=SLATE, va="top")
+    for i, (key, _, color, note) in enumerate(rules):
+        row = rescue.loc[key]
+        ax.hlines(i, row.abundance_hits, row.method_hits, color=color, lw=2)
+        ax.scatter(row.method_hits, i, s=64, color=color, ec="white", lw=.7, zorder=3)
+        ax.annotate(f"{int(row.method_hits)}/{int(row.budget)} (+{row.yield_lift_pp:.0f} pp)",
+                    (row.method_hits, i), (5.5, 0), textcoords="offset points",
+                    va="center", fontweight="bold", fontsize=7.3)
+        if note:
+            ax.text(25.45, i+.29, note, fontsize=7.2, color=SLATE, va="center")
+    ax.set(xlim=(23.5, 36.5), ylim=(2.60, -.79), yticks=[0, 1, 2],
+           yticklabels=[r[1] for r in rules], xticks=[25, 27, 29, 31, 33, 35],
+           xlabel="Donor S2 top-50 labeled hits")
+    ax.tick_params(axis="y", length=0)
+    panel_label(ax, "A", x=-.44)
 
-    # Panel B: ImmuneCODE Autologous Top-500 Nucleotide Jaccard Audit (N=76 candidate pairs)
     ax = fig.add_subplot(gs[0, 1])
-    coh_map = [
-        ("immunecode_isb", "ISB\n(28/28)"),
-        ("immunecode_nih", "NIH\n(13/24)"),
-        ("immunecode_dls", "DLS\n(18/19)"),
-        ("immunecode_huniv", "HUniv\n(5/5)"),
-    ]
     rng = np.random.default_rng(2026)
-    for idx_b, (ckey, clbl) in enumerate(coh_map):
-        sub = aud[aud["cohort"] == ckey]
-        ok = sub[sub["is_verified_autologous"]]
-        bad = sub[~sub["is_verified_autologous"]]
-        if len(ok) > 0:
-            j_ok = rng.uniform(-0.14, 0.14, size=len(ok))
-            ax.scatter(
-                np.full(len(ok), idx_b) + j_ok, ok["top500_nt_jaccard"],
-                s=24, color=PALETTE["teal"], alpha=0.80, edgecolors="none",
-                label="Verified autologous" if idx_b == 0 else None,
-            )
-        if len(bad) > 0:
-            j_bad = np.linspace(-0.16, 0.16, len(bad)) if len(bad) > 1 else [0.0]
-            ax.scatter(
-                np.full(len(bad), idx_b) + j_bad, bad["top500_nt_jaccard"],
-                s=38, marker="X", color=PALETTE["crimson"], alpha=0.92,
-                label="ID collision (0.00)" if idx_b == 1 else None,
-            )
-    ax.axhline(0.02, color=PALETTE["navy"], ls="--", lw=1.1, label="Threshold (0.02)")
-    ax.set_xticks(range(len(coh_map)))
-    ax.set_xticklabels([c[1] for c in coh_map], fontsize=8.0)
-    ax.set_ylim(-0.04, 0.88)
-    ax.set_ylabel("Top-500 nucleotide Jaccard")
-    ax.legend(loc="upper right", frameon=False, fontsize=7.8)
-    ax.grid(axis="y", alpha=0.18)
-    panel_label(ax, "B", x=-0.20, y=1.05)
+    centers = np.arange(4)*.59
+    labels = []
+    valid = audit.is_verified_autologous
+    for x, key, name in zip(centers, ["immunecode_isb", "immunecode_nih", "immunecode_dls", "immunecode_huniv"],
+                            ["ISB", "NIH", "DLS", "HUniv"]):
+        sub = audit[audit.cohort == key]
+        good, bad = sub[sub.is_verified_autologous], sub[~sub.is_verified_autologous]
+        labels.append(f"{name}\n({len(good)}/{len(sub)})")
+        ax.scatter(x+rng.uniform(-.12, .12, len(good)), good.top500_nt_jaccard, s=13, color=TEAL,
+                   alpha=.72, ec="none")
+        spread = np.linspace(-.22, .22, len(bad)) if len(bad) > 1 else np.zeros(len(bad))
+        ax.scatter(x+spread, bad.top500_nt_jaccard, marker="X", s=5.6, lw=0, color=CRIMSON, zorder=4)
+    median = audit.loc[valid, "top500_nt_jaccard"].median()
+    ax.axhline(.02, color=NAVY, ls="--", lw=.9)
+    ax.axhline(median, color=TEAL, ls=":", lw=.85)
+    ax.text(2.09, median+.028, f"Median\n{median:.3f}", ha="center", color=TEAL, fontsize=7.2)
+    handles = [Line2D([], [], ls="none", marker="o", ms=4.0, color=TEAL,
+                      label=f"Verified autologous ({valid.sum()}/{len(audit)})"),
+               Line2D([], [], ls="none", marker="x", ms=4, color=CRIMSON,
+                      label=f"Zero-overlap swap ({(~valid).sum()}/{len(audit)})"),
+               Line2D([], [], ls="--", lw=1, color=NAVY, label="Threshold (0.02)")]
+    ax.legend(handles=handles, loc="upper right", borderpad=.05, labelspacing=.11)
+    ax.set(xlim=(-.29, 2.36), ylim=(-.045, 1.05), xticks=centers, xticklabels=labels,
+           yticks=[0, .2, .4, .6, .8, 1], ylabel="Top-500 nucleotide Jaccard")
+    ax.grid(axis="y")
+    panel_label(ax, "B", x=-.205)
 
-    # Panel C: Lifespan Age Confounding of Case-Control Concentration in T1D Cohorts (full bottom row)
     ax = fig.add_subplot(gs[1, :])
-    specs = ["Age-unadjusted", "Linear age", "Quadratic age", "Overlap-restricted age"]
-    xs_c = np.arange(len(specs))
-    wc = 0.30
-    for idx_c, (coh, clbl, col) in enumerate([
-        ("rawat_c1", "Rawat T1D vs. control (n = 488)", PALETTE["sky"]),
-        ("karakus", "Karakus new-onset vs. control (n = 447)", PALETTE["navy"]),
-    ]):
-        sub = t1d_df[(t1d_df["cohort"] == coh) & (t1d_df["arm"].isin(["case_t1d", "control_unrelated"]))].copy()
-        sub["case"] = (sub["arm"] == "case_t1d").astype(float)
-        a_case = sub.loc[sub["case"] == 1.0, "age"]
-        a_ctrl = sub.loc[sub["case"] == 0.0, "age"]
-        lo_a = max(np.percentile(a_case, 5), np.percentile(a_ctrl, 5))
-        hi_a = min(np.percentile(a_case, 95), np.percentile(a_ctrl, 95))
-        rsub = sub[(sub["age"] >= lo_a) & (sub["age"] <= hi_a)]
-
-        mats = [
-            (np.column_stack([np.ones(len(sub)), sub["case"], sub["ld"], sub["nip"], sub["male"]]), sub["y"].to_numpy()),
-            (np.column_stack([np.ones(len(sub)), sub["case"], sub["ld"], sub["nip"], sub["male"], sub["age"]]), sub["y"].to_numpy()),
-            (np.column_stack([np.ones(len(sub)), sub["case"], sub["ld"], sub["nip"], sub["male"], sub["age"], sub["age"] ** 2]), sub["y"].to_numpy()),
-            (np.column_stack([np.ones(len(rsub)), rsub["case"], rsub["ld"], rsub["nip"], rsub["male"], rsub["age"]]), rsub["y"].to_numpy()),
-        ]
-        betas, ses = [], []
-        for Xm, ym in mats:
-            b, se = ols_hc3(Xm, ym)
-            betas.append(float(b[1]))
-            ses.append(1.96 * float(se[1]))
-        ax.bar(
-            xs_c + (idx_c - 0.5) * wc, betas, width=wc, yerr=ses,
-            capsize=2.2, error_kw={"lw": 0.85, "alpha": 0.8},
-            color=col, label=clbl,
-        )
-    ax.axhline(0.0, color="black", lw=0.9)
-    ax.set_ylim(-0.74, 0.22)
-    ax.set_xticks(xs_c)
-    ax.set_xticklabels(specs, fontsize=8.4)
-    ax.set_ylabel(r"Case-control $\Delta \log_{10} p_{C2}$ (95% CI)", fontsize=9.2)
-    ax.legend(loc="lower right", frameon=False, fontsize=8.0)
-    ax.grid(axis="y", alpha=0.18)
-    panel_label(ax, "C", x=-0.10, y=1.05)
-
-    fig.subplots_adjust(left=0.15, right=0.98, top=0.94, bottom=0.09)
-    save_both(fig, "fig5_public_repository_measurement_hazards")
-
-
+    pos = ax.get_position()
+    ax.set_position([.20, pos.y0, .777, pos.height])
+    rows = np.arange(4)
+    ax.axvline(0, lw=1.1, color="#252525")
+    for cohort, n, overlap_n, beta, err in t1d_contrasts():
+        rawat = cohort == "rawat_c1"
+        name, color, marker, dy = (("Rawat established T1D", SKY, "o", -.14) if rawat
+                                   else ("Karakus new-onset T1D", NAVY, "s", .14))
+        y = rows+dy
+        if rawat:
+            ax.plot(beta, y, ls=":", color=color, alpha=.55, lw=1)
+        ax.errorbar(beta, y, xerr=err, fmt=marker, color=color, ms=5.3, capsize=2.7, lw=1.25,
+                    label=f"{name} (n = {n}, overlap n = {overlap_n})")
+        for b, yy in zip(beta, y):
+            ax.text(.305, yy, f"{b:.3f}".replace("-", "−"), ha="right", va="center", color=color)
+    ax.text(.305, -.64, "Estimate", ha="right", va="center", fontweight="bold")
+    ax.set(yticks=rows, yticklabels=["Age-unadjusted", "Linear age", "Quadratic age",
+                                    "Overlap-restricted age\n(5th–95th pct.)"],
+           xlim=(-.70, .33), ylim=(3.55, -.85), xticks=[-.6, -.4, -.2, 0, .2],
+           xlabel=r"Case-control $\Delta\log_{10} p_{C2}$ (95% CI)")
+    ax.tick_params(axis="y", length=0)
+    ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), borderaxespad=0, labelspacing=.16)
+    ax.grid(axis="x")
+    panel_label(ax, "C", x=-.232)
+    save_both(fig, "fig5_public_repository_measurement_hazards", tight=False)
 def make_figS_cmv() -> None:
     """Supplementary figure: Omega(R) against measured CMV serostatus in Emerson 2017 (n = 125)."""
     donors = pd.read_csv(AUDIT_DIR / "cmv_construct_per_donor.csv")
@@ -1072,12 +1095,15 @@ def make_figS_cmv() -> None:
         r = regs[(regs["term"] == "cmv_pos") & (regs["unit"] == unit) & (regs["spec"] == spec) & (regs["subset"] == subset)].iloc[0]
         ax.errorbar(r["beta"], yi, xerr=[[r["beta"] - r["ci95_lo"]], [r["ci95_hi"] - r["beta"]]],
                     fmt="o", color=PALETTE["crimson"], ecolor=PALETTE["crimson"], ms=4.5, capsize=2.0, lw=1.1)
-    ax.set_yticks(range(len(rows)))
-    ax.set_yticklabels([r[3] for r in rows], fontsize=7.2)
+    share = pd.read_csv(PROP1_DIR/"prop1_cmv_endpoints.csv").set_index("endpoint").loc["top-25 core share"]
+    ax.errorbar(share.beta,len(rows),xerr=[[share.beta-share.ci_lo],[share.ci_hi-share.beta]],
+                fmt="s",color=PALETTE["navy"],capsize=2,ms=4.5)
+    ax.set_yticks(range(len(rows)+1))
+    ax.set_yticklabels([r[3] for r in rows]+["Top-25 share"], fontsize=7.2)
     ax.invert_yaxis()
     ax.axvline(0.0, color="black", lw=0.8)
     ax.set_xlim(-0.05, 0.75)
-    ax.set_xlabel(r"CMV⁺ effect on $\Omega(R)$", fontsize=8.0)
+    ax.set_xlabel("CMV⁺ effect (log₁₀ units)", fontsize=8.0)
     ax.tick_params(axis="x", labelsize=7.4)
     ax.grid(axis="x", alpha=0.18)
     panel_label(ax, "B", x=-0.75, y=1.04)

@@ -1,0 +1,9 @@
+set,x,y,n,rho,p
+all8,omega0_scored,omega0_independent,8,0.9523809523809524,0.00026040002438725105
+all8,omega_acute_scored,omega_acute_independent,8,0.9285714285714287,0.0008629681828999769
+all8,omega0_independent,delta_coupled,8,0.14285714285714288,0.735764859879812
+all8,omega0_scored,delta_other_acute_minus_other_baseline,8,0.11904761904761905,0.7788857260523797
+Pogorelyy6,omega0_scored,omega0_independent,6,0.942857142857143,0.004804664723032055
+Pogorelyy6,omega_acute_scored,omega_acute_independent,6,0.8285714285714287,0.04156268221574334
+Pogorelyy6,omega0_independent,delta_coupled,6,-0.2571428571428572,0.6227871720116618
+Pogorelyy6,omega0_scored,delta_other_acute_minus_other_baseline,6,-0.3142857142857143,0.5440932944606414

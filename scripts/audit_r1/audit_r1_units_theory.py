@@ -1,4 +1,3 @@
-import os
 #!/usr/bin/env python3
 """Audit R1: statistical-unit fixes for the lifespan atlas and T1D sensitivity, plus the
 mathematical addenda (Prop. 1 interior-peak condition, overlap-generalized Simpson mixture
@@ -9,6 +8,7 @@ from __future__ import annotations
 
 import json
 import math
+import os
 import sys
 from pathlib import Path
 
@@ -18,11 +18,11 @@ from scipy.optimize import brentq
 from scipy.stats import norm, poisson, spearmanr
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from ceiling_core import RESULTS_DIR  # noqa: E402
+from ceiling_core import DATA_DIR, RESULTS_DIR  # noqa: E402
 
 P1 = RESULTS_DIR / "results" / "phase1_full"
 OUT = RESULTS_DIR / "results" / "audit_r1"
-T1D_TSV = Path(os.environ.get("T1D_REP_TSV", str(Path(os.environ.get("RESULTS_DIR", "./results")) / "t1d_per_repertoire.tsv")))
+T1D_TSV = Path(os.environ.get("T1D_REPERTOIRE_TSV", DATA_DIR / "stage_b_per_repertoire.tsv"))
 
 
 def ols_cluster(X, y, clusters):
@@ -92,12 +92,14 @@ def theory() -> dict:
     # Overlap-generalized mixture identity H1 = (H0 + 2 D <f0,w> + D^2 HW)/(1+D)^2
     rng = np.random.default_rng(7)
     max_err = 0.0
+    n_valid = 0
     for _ in range(2000):
         k = rng.integers(2, 40)
         f0 = rng.dirichlet(np.ones(k) * rng.uniform(0.1, 3))
         w = rng.dirichlet(np.ones(k) * rng.uniform(0.1, 3)) * (rng.random(k) < 0.6)
         if w.sum() == 0:
             continue
+        n_valid += 1
         w = w / w.sum()
         D = rng.uniform(0.01, 3)
         f1 = (f0 + D * w) / (1 + D)
@@ -107,7 +109,7 @@ def theory() -> dict:
     f0, w, D = np.array([0.9, 0.1]), np.array([1.0, 0.0]), 0.1
     H0, HW, J = float(np.sum(f0 ** 2)), float(np.sum(w ** 2)), float(np.dot(f0, w))
     out["overlap_identity"] = {
-        "max_abs_error_2000_random": max_err,
+        "max_abs_error_2000_random": max_err, "n_attempted": 2000, "n_valid": n_valid,
         "counterexample": {"H0": H0, "H1_true": (H0 + 2 * D * J + D ** 2 * HW) / (1 + D) ** 2,
                            "H1_disjoint_formula": (H0 + D ** 2 * HW) / (1 + D) ** 2},
         "dilution_condition": "2<f0,w> + Delta*HW < (2 + Delta)*H0",

@@ -4,7 +4,7 @@ THREADS_ENV := OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 NUMBA_
 
 .PHONY: all data preprocess analyze figures test eda clean
 
-all: preprocess analyze figures test
+all: analyze figures test
 
 data:
 	$(THREADS_ENV) python3 scripts/00_download_data.py --data-dir "$(DATA_DIR)"

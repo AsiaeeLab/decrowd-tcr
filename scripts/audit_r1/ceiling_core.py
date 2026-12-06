@@ -14,6 +14,7 @@ Implements all mathematical and engineering safeguards from the GPT-6.2-Astra (x
 from __future__ import annotations
 
 import math
+import os
 import re
 from collections import defaultdict
 from pathlib import Path
@@ -23,9 +24,10 @@ import numpy as np
 import pandas as pd
 from scipy.optimize import minimize
 
-PAPER_ROOT = Path(__file__).resolve().parents[1]
-DATA_DIR = PAPER_ROOT / "data"
-RESULTS_DIR = PAPER_ROOT / "results"
+PAPER_ROOT = next((p for p in Path(__file__).resolve().parents if (p/"src"/"bystander_ceiling").is_dir()),
+                  Path(__file__).resolve().parents[1])
+DATA_DIR = Path(os.environ.get("DATA_DIR", PAPER_ROOT/"data"))
+RESULTS_DIR = Path(os.environ.get("RAW_RESULTS_DIR", PAPER_ROOT/"results"))
 
 
 def strip_gene(g: object) -> str:
@@ -256,32 +258,38 @@ def build_reference_calibration(
 
     Uses ONLY unstimulated pre-exposure / healthy reference repertoires (zero target labels).
     """
-    ns_parts = []
+    parts = [reference_part(r, healthy_idx, k_core) for r in ref_canon_dfs]
+    return calibration_from_parts([p for p in parts if p is not None], k_core)
+
+
+def reference_part(rdf, healthy_idx, k_core=1000):
+    """Library-level quantities independent of the other reference donors."""
+    ceil = compute_core_ceiling_metrics(rdf, k_core=k_core)
+    if ceil["core_denom"] <= 0 or ceil["n_nonsingleton_clones"] < 100:
+        return None
+    sub = rdf[rdf["count"] >= 2].copy().reset_index(drop=True)
+    sub["f_core"] = sub["count"] / ceil["core_denom"]
+    sub["log10_f_core"] = np.log10(np.maximum(sub["f_core"], 1e-8))
+    syn_nt, nbr_mass = compute_raw_clonal_waves(sub)
+    sub["syn_nt"] = syn_nt
+    sub["nbr_mass"] = nbr_mass
+    sub["log10_ns_clones"] = math.log10(max(len(sub), 10))
+
+    n_h = np.zeros(len(sub), dtype=np.float64)
+    ntop_h = np.zeros(len(sub), dtype=np.float64)
+    for i, aa in enumerate(sub["cdr3_aa"]):
+        rec = healthy_idx.get(aa)
+        if rec is not None:
+            n_h[i] = rec[0]
+            ntop_h[i] = rec[4]
+    sub["log_naive_share"] = np.log1p(np.maximum(0.0, n_h - ntop_h))
+    sub["is_mid_len"] = sub["aa_len"].between(12, 15).astype(np.float64)
+    return sub[["vfam", "j_clean", "aa_len", "f_core", "log10_f_core", "syn_nt", "nbr_mass",
+                "log10_ns_clones", "log_naive_share", "is_mid_len"]]
+
+
+def calibration_from_parts(ns_parts, k_core=1000):
     resting_wave_summaries = []
-
-    for rdf in ref_canon_dfs:
-        ceil = compute_core_ceiling_metrics(rdf, k_core=k_core)
-        if ceil["core_denom"] <= 0 or ceil["n_nonsingleton_clones"] < 100:
-            continue
-        sub = rdf[rdf["count"] >= 2].copy().reset_index(drop=True)
-        sub["f_core"] = sub["count"] / ceil["core_denom"]
-        sub["log10_f_core"] = np.log10(np.maximum(sub["f_core"], 1e-8))
-        syn_nt, nbr_mass = compute_raw_clonal_waves(sub)
-        sub["syn_nt"] = syn_nt
-        sub["nbr_mass"] = nbr_mass
-        sub["log10_ns_clones"] = math.log10(max(len(sub), 10))
-
-        n_h = np.zeros(len(sub), dtype=np.float64)
-        ntop_h = np.zeros(len(sub), dtype=np.float64)
-        for i, aa in enumerate(sub["cdr3_aa"]):
-            rec = healthy_idx.get(aa)
-            if rec is not None:
-                n_h[i] = rec[0]
-                ntop_h[i] = rec[4]
-        sub["log_naive_share"] = np.log1p(np.maximum(0.0, n_h - ntop_h))
-        sub["is_mid_len"] = sub["aa_len"].between(12, 15).astype(np.float64)
-        ns_parts.append(sub)
-
     cat = pd.concat(ns_parts, ignore_index=True)
     g_mu = float(cat["log10_f_core"].mean())
     g_sd = max(float(cat["log10_f_core"].std()), 0.20)

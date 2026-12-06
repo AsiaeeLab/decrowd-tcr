@@ -29,7 +29,7 @@ from .io_loaders import (
     load_healthy335_index,
     load_pogorelyy_inventory,
     load_pogorelyy_labels,
-    load_sars2_known_epitopes,
+    load_sars2_references,
     load_vdjdb_chronic,
     read_covid_canon,
     read_dewitt_canon,
@@ -197,14 +197,24 @@ def discover_immunecode_tasks(paths: RepoPaths) -> Tuple[List[tuple], pd.DataFra
             if int(m.get("sum_ge2_templates", 0)) < 2500 or int(m.get("n_ge2_rows", 0)) < 400:
                 continue
             m["tsv_path"] = str(tp_tsv)
-            t_num = m.get("tp_relative")
+            source = "tp_relative"
+            t_num = m.get(source)
             if t_num is None:
-                t_num = m.get("days_from_diagnosis")
+                source = "days_from_diagnosis"
+                t_num = m.get(source)
             if t_num is None:
-                t_num = m.get("obs_days_since_enrollment")
+                source = "obs_days_since_enrollment"
+                t_num = m.get(source)
             smp_id = str(m.get("sample_id", ""))
             if t_num is None and "INCOV" in smp_id:
-                t_num = 1.0 if "-BL-" in smp_id else (10.0 if "-AC-" in smp_id else (65.0 if "-CV-" in smp_id else None))
+                source = "visit_name"
+                if "-BL-" in smp_id:
+                    t_num = 1.0
+                elif "-AC-" in smp_id:
+                    t_num = 10.0
+                elif "-CV-" in smp_id:
+                    t_num = 65.0
+            m["time_source"] = source if t_num is not None else None
             m["t_resolved"] = float(t_num) if t_num is not None else None
             by_subj[str(m["subject_id"])].append(m)
 
@@ -238,6 +248,8 @@ def discover_immunecode_tasks(paths: RepoPaths) -> Tuple[List[tuple], pd.DataFra
                     "mode": mode,
                     "sample_id_ref": str(r_ref.get("sample_id", "")),
                     "sample_id_snap": str(r_snap.get("sample_id", "")),
+                    **{f"{k}_{draw}": row.get(k) for draw, row in (("ref", r_ref), ("snap", r_snap))
+                       for k in ("t_resolved", "time_source", "days_from_symptom_onset")},
                     "top500_nt_jaccard": round(jac, 5),
                     "is_verified_autologous": is_auto,
                 })
@@ -252,7 +264,7 @@ _G_CHRONIC_VDJDB = None
 _G_SARS2_AA = None
 
 
-def _init_pool(em_ref_cal: dict, healthy_idx: dict, chronic_vdjdb: set, sars2_aa: set) -> None:
+def _init_pool(em_ref_cal: dict, healthy_idx: dict, chronic_vdjdb: set, sars2_aa: tuple[set, set]) -> None:
     global _G_EM_REF_CAL, _G_HEALTHY_IDX, _G_CHRONIC_VDJDB, _G_SARS2_AA
     _G_EM_REF_CAL = em_ref_cal
     _G_HEALTHY_IDX = healthy_idx
@@ -303,7 +315,8 @@ def _immunecode_pair_worker(task: tuple) -> Optional[dict]:
 
     feat["is_positive"] = is_pos
     feat["is_uniform_bystander"] = is_byst & (~is_pos)
-    feat["is_sars2_mira"] = feat["cdr3_aa"].isin(_G_SARS2_AA)
+    feat["is_sars2_mira"] = feat["cdr3_aa"].isin(_G_SARS2_AA[0])
+    feat["is_sars2_mira_dextramer"] = feat["cdr3_aa"].isin(_G_SARS2_AA[1])
     feat["label"] = np.where(is_pos, 1.0, np.where(is_byst, 0.0, np.nan))
     return {
         "cohort": c_name,
@@ -611,7 +624,8 @@ def run_phase1_benchmark(paths: RepoPaths, workers: int = 2) -> dict:
 
     healthy_idx = load_healthy335_index(paths)
     chronic_vdjdb = load_vdjdb_chronic(paths)
-    sars2_aa = load_sars2_known_epitopes(paths)
+    mira, dex = load_sars2_references(paths)
+    sars2_aa = (mira, mira | dex)
 
     ctrl_df = analyze_healthy_stage_b(paths, workers=workers, arms=("control_unrelated",))
     kl_df = analyze_healthy_stage_b(paths, workers=workers, arms=("control_unrelated_longitudinal",))
@@ -732,7 +746,8 @@ def run_phase1_benchmark(paths: RepoPaths, workers: int = 2) -> dict:
         is_byst = (np.array([fc19.get(nt, 0.0) for nt in nts]) >= 2e-4) & (~is_pos)
         feat["is_positive"] = is_pos
         feat["is_uniform_bystander"] = is_byst
-        feat["is_sars2_mira"] = feat["cdr3_aa"].isin(sars2_aa)
+        feat["is_sars2_mira"] = feat["cdr3_aa"].isin(sars2_aa[0])
+        feat["is_sars2_mira_dextramer"] = feat["cdr3_aa"].isin(sars2_aa[1])
         feat["label"] = np.where(is_pos, 1.0, np.where(is_byst, 0.0, np.nan))
         min_evals.append({
             "cohort": "minervina_covid", "mode": "expanding", "donor": f"COVID_{d}",
@@ -773,11 +788,12 @@ def run_phase1_benchmark(paths: RepoPaths, workers: int = 2) -> dict:
             ("CeilingDeconv_Prior(0-param)", "score_ceiling_prior"), ("CeilingDeconv_Main", "score_yf_frozen"),
         ]:
             r = precision_yield_at_budgets(df, col)
-            mira50 = float(df.sort_values([col, "f_core", "canon_key"], ascending=[False, False, True]).head(50)["is_sars2_mira"].mean())
+            top50 = df.sort_values([col, "f_core", "canon_key"], ascending=[False, False, True]).head(50)
             per_donor_rows.append({
                 "cohort": ev["cohort"], "mode": ev["mode"], "donor": ev["donor"], "age": ev["age"],
                 "omega_ceiling": ev["meta"]["omega_ceiling"], "apex25_share": ev["meta"]["apex25_share"],
-                "n_positives": ev["n_positives"], "method": mname, "mira_hit_rate@50": mira50, **r,
+                "n_positives": ev["n_positives"], "method": mname, "mira_hit_rate@50": float(top50["is_sars2_mira"].mean()),
+                "mira_dextramer_hit_rate@50": float(top50["is_sars2_mira_dextramer"].mean()), **r,
             })
 
     full_df = pd.DataFrame(per_donor_rows)

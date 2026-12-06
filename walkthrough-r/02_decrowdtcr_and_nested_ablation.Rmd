@@ -26,6 +26,7 @@ knitr::opts_chunk$set(
 )
 
 library(data.table)
+setDTthreads(1)
 library(ggplot2)
 library(patchwork)
 library(knitr)
@@ -140,7 +141,7 @@ Below we implement all three estimators directly in pure R (`donor_tail_alpha_r`
 ```{r lbfgsb-pure-r-demo}
 donor_tail_alpha_r <- function(z_top) {
   u_min <- min(z_top)
-  length(z_top) / max(sum(z_top - u_min), 1e-8)
+  length(z_top) / max(sum(z_top - u_min), 1e-6)
 }
 
 fit_truncnorm_map_r <- function(x_pos, u_min_vec, weights) {
@@ -156,7 +157,7 @@ fit_truncnorm_map_r <- function(x_pos, u_min_vec, weights) {
   }
   init_mu <- weighted.mean(x_pos, weights)
   init_sd <- max(sqrt(weighted.mean((x_pos - init_mu)^2, weights)), 0.5)
-  opt <- stats::optim(c(init_mu, log(init_sd)), fn = nll, method = "BFGS")
+  opt <- stats::optim(c(init_mu, log(init_sd)), fn = nll, method = "BFGS", control=list(ndeps=c(1e-6,1e-6),reltol=1e-13,maxit=1000L))
   list(mu = opt$par[1], sigma = exp(max(min(opt$par[2], 5.0), -5.0)),
        convergence = opt$convergence)
 }
@@ -164,8 +165,7 @@ fit_truncnorm_map_r <- function(x_pos, u_min_vec, weights) {
 fit_prop1_mark_logit_r <- function(M, y, offset, weights, lambda2 = 10.0,
                                    lower_beta, upper_beta) {
   mu <- colMeans(M)
-  sd_m <- apply(M, 2, sd)
-  sd_m[sd_m < 1e-8] <- 1.0
+  sd_m <- pmax(sqrt(colMeans(sweep(M, 2L, mu)^2)), 1e-5)
   Ms <- scale(M, center = mu, scale = sd_m)
   w <- weights / sum(weights) * 2000.0
 
@@ -191,6 +191,7 @@ fit_prop1_mark_logit_r <- function(M, y, offset, weights, lambda2 = 10.0,
     gr = grad_fn,
     method = "L-BFGS-B",
     lower = c(-Inf, lower_beta),
+    control = list(lmm=10L,factr=40,pgtol=1e-9),
     upper = c(Inf, upper_beta)
   )
   list(intercept = opt$par[1], beta = opt$par[-1], convergence = opt$convergence,
@@ -218,7 +219,7 @@ y_sim <- rbinom(n_sim, 1, plogis(-1.5 + A_off + 0.8 * M_sim[, "S_ex"] - 0.7 * M_
 
 tn_fit <- fit_truncnorm_map_r(z_sim[y_sim == 1], rep(u_sim, sum(y_sim == 1)), rep(1 / sum(y_sim == 1), sum(y_sim == 1)))
 mk_fit <- fit_prop1_mark_logit_r(
-  M_sim, y_sim, offset = A_off, weights = rep(1, n_sim), lambda2 = 10.0,
+  M_sim, y_sim, offset = A_off - median(A_off), weights = rep(1, n_sim), lambda2 = 10.0,
   lower_beta = c(0, 0, 0, 0, 0, -Inf, -Inf, -Inf),
   upper_beta = c(Inf, Inf, Inf, Inf, Inf, 0, 0, 0)
 )
@@ -249,10 +250,13 @@ alice_sum <- alice[, .(
 kable(alice_sum, digits = 2, caption = "Exact OLGA 1.3.0 ALICE native BH q < 0.001 budgets vs. DecrowdTCR at identical per-donor budgets (Pogorelyy n = 6).") %>%
   kable_styling(bootstrap_options = c("striped", "hover"), full_width = FALSE)
 
+alice_fixed <- fread(file.path(RESULTS_DIR, "prop1_bayes", "prop1_alice_comparison.csv"))
+kable(alice_fixed[budget %in% c(25,50),.(ALICE=sum(hits),D=sum(D_hits)),by=.(eligibility,method,budget)])
 s1 <- fread(file.path(RESULTS_DIR, "prop1_bayes", "prop1_s1_orthogonal_sorts.csv"))
 s1_sub <- s1[label %in% c(
   "facsD15_vs_D15rep2",
   "dext2y_vs_D15rep2",
+  "dext2y_presence_c1", "dext2y_presence_c2", "dext2y_presence_c3", "facsD15_presence_c3",
   "longitudinal_rep2_label",
   "vdjdb_yf_public_match"
 ) & method %in% c("A_abund", "alice_abundance", "D_xfer", "D_prop1")]
@@ -269,7 +273,7 @@ kable(dcast(s1_sub, label ~ method, value.var = "hits@25"),
 **Rationale:** How much of DecrowdTCR's external gain comes from abundance standardization or sequence marks alone, and how much specifically requires **donor-specific upper-tail conditioning ($\hat{\alpha}_R$)**? We structure the ablation across all 64 external SARS-CoV-2 patients (2 Minervina UMI-RNA + 62 evaluable ImmuneCODE gDNA patients; 1,600 top-25 slots):
 
 - **Model A / $\mathrm{A}^{+}$:** Raw core abundance (`A_abund`) or reference-standardized $z_{\mathrm{core}}$ (`A_refstd`) alone.
-- **Model B:** Proposition-1 abundance log-likelihood ratio $A_R(z_{\mathrm{core}})$ alone without any sequence marks (`B_curv`).
+- **Model B:** Proposition-1 abundance log-likelihood ratio $A_R(z_{\mathrm{core}})$ alone without any sequence marks (`B_donor`).
 - **Model C:** Sequence-convergence and sharing Bayes factor with a **constant** yellow-fever median tail index $\bar{\alpha} = 1.000$ (`C_const`).
 - **Model D / $\mathrm{D}_{\mathrm{LOO}}$:** Full donor-specific $\hat{\alpha}_R$ (`D_prop1`), plus a leave-clone-out check $\hat{\alpha}_{R,-i}$ (`D_loo`) ruling out candidate self-inclusion artifacts.
 
@@ -286,7 +290,8 @@ cat("External SARS-CoV-2 evaluable patients:", nrow(ext64), "| Top-25 slots:", 2
 models_check <- c(
   "Model A: Raw abundance"           = "A_abund",
   "Model A+: Ref-std z_core"         = "A_refstd",
-  "Model B: Prop. 1 abund. only"     = "B_curv",
+  "Constant-tail abundance alone"    = "A_const",
+  "Model B: Prop. 1 abund. only"     = "B_donor",
   "Model C: Marks + const. alpha"    = "C_const",
   "Model D: Full donor DecrowdTCR"   = "D_prop1",
   "Model D_LOO: Leave-clone-out"     = "D_loo"
@@ -308,12 +313,12 @@ abl_tbl <- rbindlist(lapply(names(models_check), function(lbl) {
 kable(abl_tbl, digits = 2, caption = "Nested Proposition-1 ablation across 64 external SARS-CoV-2 patients (1,600 top-25 and 3,200 top-50 slots).") %>%
   kable_styling(bootstrap_options = c("striped", "hover"), full_width = FALSE)
 
-# Exact two-sided paired Wilcoxon tests across all three clone units
+# Asymptotic two-sided paired Wilcoxon tests without continuity correction across all three clone units
 run_paired_check <- function(dt, unit_name) {
   d <- dt[grepl("ext64", sets)]
-  w_vs_const <- wilcox.test(d[["D_prop1@25"]], d[["C_const@25"]], paired = TRUE, exact = FALSE)
-  w_vs_ab    <- wilcox.test(d[["D_prop1@25"]], d[["A_abund@25"]], paired = TRUE, exact = FALSE)
-  w_loo_const <- wilcox.test(d[["D_loo@25"]],  d[["C_const@25"]], paired = TRUE, exact = FALSE)
+  w_vs_const <- wilcox.test(d[["D_prop1@25"]], d[["C_const@25"]], paired = TRUE, exact = FALSE, correct = FALSE)
+  w_vs_ab    <- wilcox.test(d[["D_prop1@25"]], d[["A_abund@25"]], paired = TRUE, exact = FALSE, correct = FALSE)
+  w_loo_const <- wilcox.test(d[["D_loo@25"]],  d[["C_const@25"]], paired = TRUE, exact = FALSE, correct = FALSE)
   data.table(
     Clone_Unit = unit_name,
     Abund_25 = sum(d[["A_abund@25"]]),
@@ -343,7 +348,7 @@ boot_y25 <- function(vec, B = 4000L) {
   quantile(vals, c(0.025, 0.975))
 }
 
-plot_mods <- c("A_abund", "A_refstd", "B_curv", "C_const", "D_prop1")
+plot_mods <- c("A_abund", "A_refstd", "B_donor", "C_const", "D_prop1")
 plot_lbls <- c("A: Abundance", "A+: Ref. std.", "B: Prop. 1 curv.", "C: Const. alpha", "D: DecrowdTCR")
 boot_dt <- rbindlist(lapply(seq_along(plot_mods), function(i) {
   v <- ext64[[paste0(plot_mods[i], "@25")]]
@@ -371,19 +376,15 @@ ggplot(boot_dt, aes(x = Model, y = Yield, fill = Model)) +
   theme(axis.text.x = element_text(angle = 20, hjust = 1))
 ```
 
-**What do we see?**
+R independently refits the pooled model and all twelve outer models for each clone unit from numeric candidate shortlists. It compares the top-25 and top-50 counts to the Python results for each donor.
 
-- Full donor-specific DecrowdTCR (Model D) recovers **207 top-25 hits ($12.94\%$)** vs.\ **122** for raw abundance ($+85$ hits, two-sided paired Wilcoxon $P = 0.00221$) and **174** for the constant-$\bar{\alpha}$ control ($+33$ hits, $P = 0.0179$).
-- Leave-clone-out $\hat{\alpha}_{R,-i}$ recovers an identical **207** hits ($P = 0.0206$ vs.\ constant $\bar{\alpha}$), ruling out candidate self-inclusion artifacts.
-- Across all three clone-unit definitions (V-subfamily `207`, Omer germline V-sets `204`, and exact nucleotide + V + J keys `202`), donor-specific $\hat{\alpha}_R$ delivers a statistically significant gain over both raw abundance and constant $\bar{\alpha}$ ($P < 0.05$ in every unit).
+```{r real-fold-refit, code=readLines("refit_real_folds.R")}
+```
 
 ```{r save-step02}
 saveRDS(list(abl_tbl = abl_tbl, unit_sens = unit_sens, boot_dt = boot_dt),
         file.path(DERIVED_DIR, "step02_ablation_tests.rds"))
 
-stopifnot(sum(ext64[["A_abund@25"]]) == 122L)
-stopifnot(sum(ext64[["C_const@25"]]) == 174L)
-stopifnot(sum(ext64[["D_prop1@25"]]) == 207L)
-stopifnot(sum(ext64[["D_loo@25"]])   == 207L)
-cat("Stage 02 saved to derived/step02_ablation_tests.rds and all integer-hit assertions PASSED.\n")
+stopifnot(checks == 3L*81L*4L*2L)
+cat("Stage 02 saved.\n")
 ```

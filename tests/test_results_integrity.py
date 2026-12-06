@@ -24,7 +24,7 @@ def _results_root() -> Path:
     for c in candidates:
         if (c / "phase1_full" / "phase1_grand_summary.json").exists():
             return c
-    return rp.results_dir / "results"
+    return rp.repo_root / "results"
 
 
 @pytest.mark.skipif(
@@ -71,20 +71,45 @@ def test_theory_propositions_invariants() -> None:
     assert dec["exact_identity_error"].max() < 1e-11
 
 
-@pytest.mark.skipif(
-    not (_results_root() / "audit_r1" / "audit_r1_headline.json").exists(),
-    reason="Audit R1 outputs not present under RESULTS_DIR.",
-)
-def test_audit_r1_nested_ablation_and_cmv_invariants() -> None:
-    aud = _results_root() / "audit_r1"
-    hl = json.loads((aud / "audit_r1_headline.json").read_text())
-    assert hl["ext64:A_abundance@25"] == 122.0
-    assert hl["ext64:L_D@25"] == 183.0
-    assert hl["ext64:fw_D@25"] == 195.0
-    assert hl["ext64:fw_D_LOO@25"] == 196.0
-    assert hl["pub79:L_D@50"] == 557.0
-    assert hl["pub79:A_abundance@50"] == 403.0
-    cmv = json.loads((aud / "cmv_construct_summary.json").read_text())
-    assert cmv["n"] == 125 and cmv["n_cmv_pos"] == 59 and cmv["n_cmv_neg"] == 66
-    assert abs(cmv["subfamily:cmv_beta"] - 0.5116) < 0.002
-    assert cmv["subfamily:cmv_p"] < 1e-12
+def test_current_ablation_and_cmv():
+    root = resolve_paths().results_dir
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    import verify_numbers
+    verify_numbers.verify_prop1_bayes()
+    cmv = pd.read_csv(root/"prop1_bayes"/"prop1_cmv_endpoints.csv").set_index("endpoint")
+    assert np.isclose(cmv.loc["Simpson core concentration","fold"], 3.24776715)
+    assert np.isclose(cmv.loc["top-25 core share","fold"], 1.57945723)
+
+
+def test_summary_and_both_pogorelyy_cells_reject_wrong_values():
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    import verify_numbers as v
+    h = pd.read_csv(resolve_paths().results_dir/"prop1_bayes"/"prop1_per_donor_hits_subfamily.csv")
+    ext = h[h.sets.str.contains("ext64")]
+    summary = r"\section*{Summary} D finds 206 top-25 hits versus 122 for abundance and 183 for a constant-tail control.\section{Results} 206"
+    v.check_summary(summary,ext)
+    with pytest.raises(AssertionError, match="Summary external"):
+        v.check_summary(summary.replace("206 top-25","999 top-25"),ext)
+    expected = pd.read_csv(resolve_paths().results_dir/"prop1_bayes"/"prop1_manuscript_yield_cells.csv").set_index(["table","track","method","budget"])
+    tables = [[],[],[]]+[[[],["Pogorelyy",r"\texttt{C\_const}","60.67","53.00","---","---"]] for _ in range(2)]
+    assert v.check_yield_tables(tables,expected)==4
+    for i in (3,4):
+        tables[i][1][3] = "41.00"
+        with pytest.raises(AssertionError,match=f"S{i+1} pogorelyy_yf C_const @50"):
+            v.check_yield_tables(tables,expected)
+        tables[i][1][3] = "53.00"
+
+
+def test_external_reference_requires_epitope_and_omits_table_s3(tmp_path):
+    sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"src"))
+    from bystander_ceiling.io_loaders import load_sars2_references
+    from types import SimpleNamespace
+    mira_dir=tmp_path/"bystander_ceiling"
+    dex_dir=tmp_path/"minervina_covid_2021"
+    mira_dir.mkdir()
+    dex_dir.mkdir()
+    pd.DataFrame({"amino_acid":["AAAAAAAA"]}).to_csv(mira_dir/"Adaptive2020_MIRA.tsv",sep="\t",index=False)
+    pd.DataFrame({"cdr3b":["BBBBBBBB","CCCCCCCC","DDDDDDDD"],"epitope":["assigned",None," "]}
+                 ).to_csv(dex_dir/"cd8_only_dextr_rev_clean.tsv",sep="\t",index=False)
+    pd.DataFrame({"CDR3.amino.acid.sequence":["EEEEEEEE"]}).to_csv(dex_dir/"Table_S3.tsv",sep="\t",index=False)
+    assert load_sars2_references(SimpleNamespace(data_dir=tmp_path))==({"AAAAAAAA"},{"BBBBBBBB"})
