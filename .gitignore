@@ -6,3 +6,6 @@ data/
 *.utf8.md
 .Rhistory
 .RData
+*.egg-info/
+build/
+dist/

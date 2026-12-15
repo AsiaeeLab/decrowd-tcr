@@ -1,0 +1,17 @@
+Package: decrowdtcr
+Type: Package
+Title: Memory Crowding in Single-Snapshot T Cell Repertoires
+Version: 0.1.0
+Authors@R: c(
+    person("Amir", "Asiaee", email = "amir.asiaeetaheri@vumc.org", role = c("aut", "cre")),
+    person("Polina", "Bombina", role = "aut"),
+    person("Kevin R.", "Coombes", role = "aut"))
+Description: Compute non-singleton repertoire concentration, estimate the donor
+    upper tail, and rank clonotypes using frozen yellow-fever Proposition 1
+    generative Bayes models. Raw repertoire feature extraction for scoring is
+    available through the companion Python package.
+License: MIT + file LICENSE
+Encoding: UTF-8
+Imports: grid, jsonlite
+Suggests: ggplot2 (>= 3.4.0), patchwork, gridExtra, reticulate, testthat (>= 3.0.0)
+Config/testthat/edition: 3

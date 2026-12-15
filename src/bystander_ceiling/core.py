@@ -89,10 +89,11 @@ def _normalize_gene_name(v0: str) -> str:
     return v0
 
 
-def v_subfamily(v: object) -> str:
+def v_subfamily(v: object, mode: Optional[str] = None) -> str:
     """Return canonical V key (`subfamily` default, or `exact` / `omer` via CEILING_V_MODE)."""
     import os as _os
-    mode = _os.environ.get("CEILING_V_MODE", "subfamily")
+    if mode is None:
+        mode = _os.environ.get("CEILING_V_MODE", "subfamily")
     if mode == "exact":
         return _normalize_gene_name(strip_gene(v))
     if mode == "omer":
@@ -109,6 +110,8 @@ def canonicalize_repertoire(
     j_col: str = "j_gene",
     count_col: str = "count",
     productive_col: Optional[str] = None,
+    *,
+    unit: Optional[str] = None,
 ) -> pd.DataFrame:
     """Filter strictly to productive rearrangements and collapse counts by `(cdr3_nt, cdr3_aa, vfam, j_clean)`.
 
@@ -117,7 +120,7 @@ def canonicalize_repertoire(
     """
     df = df_raw.copy()
     if productive_col is not None and productive_col in df.columns:
-        prod_mask = df[productive_col].astype(str).isin(["True", "true", "T", "1"])
+        prod_mask = np.isin(df[productive_col].astype(str).to_numpy(), ["True", "true", "T", "1"])
         df = df[prod_mask].copy()
 
     df["cdr3_nt"] = df[nt_col].fillna("").astype(str).str.strip().str.upper()
@@ -134,7 +137,7 @@ def canonicalize_repertoire(
     if df.empty:
         return pd.DataFrame(columns=["canon_key", "cdr3_nt", "cdr3_aa", "vfam", "j_clean", "aa_len", "count"])
 
-    df["vfam"] = df[v_col].map(v_subfamily)
+    df["vfam"] = df[v_col].map(lambda v: v_subfamily(v, unit))
     df["j_clean"] = df[j_col].map(strip_gene)
     seq_id = np.where(df["cdr3_nt"] != "", df["cdr3_nt"], df["cdr3_aa"])
     df["canon_key"] = seq_id + "|" + df["vfam"] + "|" + df["j_clean"]
@@ -357,14 +360,17 @@ def build_reference_calibration(
     }
 
 
-def extract_ceiling_features(
+def extract_prop1_features(
     df_canon: pd.DataFrame,
-    ref_cal: Dict[str, object],
+    ref_cal: Optional[Dict[str, object]],
     healthy_idx: Dict[str, Tuple[int, float, float, int, int]],
-    chronic_vdjdb: Optional[set] = None,
+    k_core: int = 1000,
 ) -> Tuple[pd.DataFrame, Dict[str, float]]:
-    """Extract singleton-invariant, null-calibrated features for all `c >= 2` canonical clonotypes."""
-    k_core = int(ref_cal["k_core"])
+    """Compute Proposition-1 inputs on all non-singletons, before shortlisting.
+
+    With no reference, estimate the abundance mean, sample SD and ridge wave
+    regressions on this repertoire. The intercept is unpenalized.
+    """
     ceil = compute_core_ceiling_metrics(df_canon, k_core=k_core)
     ns = df_canon[df_canon["count"] >= 2].copy().reset_index(drop=True)
     if ns.empty or ceil["core_denom"] <= 0:
@@ -374,15 +380,20 @@ def extract_ceiling_features(
     ns["f_core"] = ns["count"] / ceil["core_denom"]
     ns["log10_f_core"] = np.log10(np.maximum(ns["f_core"], 1e-8))
 
-    g_mu, g_sd = ref_cal["global"]
-    vjl_map = ref_cal["vjl"]
-    vl_map = ref_cal["vl"]
-    mu_arr = np.full(len(ns), g_mu, dtype=np.float64)
-    sd_arr = np.full(len(ns), g_sd, dtype=np.float64)
-    for idx, (vf, jc, ln) in enumerate(zip(ns["vfam"], ns["j_clean"], ns["aa_len"])):
-        st = vjl_map.get((vf, jc, int(ln))) or vl_map.get((vf, int(ln)))
-        if st is not None:
-            mu_arr[idx], sd_arr[idx] = st
+    if ref_cal is None:
+        logs = ns["log10_f_core"]
+        mu_arr = logs.mean()
+        sd_arr = max(0.20, logs.std())
+    else:
+        g_mu, g_sd = ref_cal["global"]
+        vjl_map = ref_cal["vjl"]
+        vl_map = ref_cal["vl"]
+        mu_arr = np.full(len(ns), g_mu, dtype=np.float64)
+        sd_arr = np.full(len(ns), g_sd, dtype=np.float64)
+        for idx, (vf, jc, ln) in enumerate(zip(ns["vfam"], ns["j_clean"], ns["aa_len"])):
+            st = vjl_map.get((vf, jc, int(ln))) or vl_map.get((vf, int(ln)))
+            if st is not None:
+                mu_arr[idx], sd_arr[idx] = st
     ns["z_core"] = (ns["log10_f_core"] - mu_arr) / sd_arr
 
     syn_nt, nbr_mass = compute_raw_clonal_waves(ns)
@@ -395,11 +406,38 @@ def extract_ceiling_features(
     ns["is_mid_len"] = ns["aa_len"].between(12, 15).astype(np.float64)
 
     Xw = _design_wave_matrix(ns, math.log10(max(len(ns), 10)))
-    syn_null = np.maximum(0.0, Xw @ ref_cal["beta_syn_null"])
-    nbr_null = np.maximum(0.0, Xw @ ref_cal["beta_nbr_null"])
+    if ref_cal is None:
+        penalty = np.diag([0.0] + [1e-3] * (Xw.shape[1] - 1))
+        responses = np.column_stack([syn_nt, nbr_mass])
+        beta_syn, beta_nbr = np.linalg.solve(Xw.T @ Xw + penalty, Xw.T @ responses).T
+    else:
+        beta_syn, beta_nbr = ref_cal["beta_syn_null"], ref_cal["beta_nbr_null"]
+    syn_null = np.maximum(0.0, Xw @ beta_syn)
+    nbr_null = np.maximum(0.0, Xw @ beta_nbr)
 
     ns["syn_excess"] = np.maximum(0.0, syn_nt - syn_null)
     ns["nbr_excess"] = np.maximum(0.0, nbr_mass - nbr_null)
+    canonical_arch = (
+        ns["cdr3_aa"].str.startswith("C")
+        & (ns["cdr3_aa"].str.endswith("F") | ns["cdr3_aa"].str.endswith("W"))
+        & ns["aa_len"].between(11, 16)
+    ).astype(np.float64)
+    ns["noncanonical_outlier"] = 1.0 - canonical_arch
+    return ns, ceil
+
+
+def extract_ceiling_features(
+    df_canon: pd.DataFrame,
+    ref_cal: Dict[str, object],
+    healthy_idx: Dict[str, Tuple[int, float, float, int, int]],
+    chronic_vdjdb: Optional[set] = None,
+) -> Tuple[pd.DataFrame, Dict[str, float]]:
+    """Extract singleton-invariant, null-calibrated features for all `c >= 2` canonical clonotypes."""
+    k_core = int(ref_cal["k_core"])
+    ns, ceil = extract_prop1_features(df_canon, ref_cal, healthy_idx, k_core)
+    if ns.empty or ceil["core_denom"] <= 0:
+        return ns, ceil
+
     ns["wave_excess"] = ns["syn_excess"] + 0.7 * ns["nbr_excess"]
 
     omega = ceil["omega_ceiling"]
@@ -412,12 +450,8 @@ def extract_ceiling_features(
     solitary_factor = np.exp(-1.5 * ns["wave_excess"].to_numpy())
     ns["ceiling_solitary_apex"] = (apex_z ** 2) * omega_shift * solitary_factor
 
-    canonical_arch = (
-        ns["cdr3_aa"].str.startswith("C")
-        & (ns["cdr3_aa"].str.endswith("F") | ns["cdr3_aa"].str.endswith("W"))
-        & ns["aa_len"].between(11, 16)
-    ).astype(np.float64)
-    ns["noncanonical_outlier"] = 1.0 - canonical_arch
+    # Keep the historical feature table column order for existing callers.
+    ns["noncanonical_outlier"] = ns.pop("noncanonical_outlier")
     ns["is_vdjdb_chronic"] = ns["cdr3_aa"].isin(chronic_vdjdb).astype(np.float64) if chronic_vdjdb is not None else 0.0
 
     ns["score_abundance"] = ns["f_core"]

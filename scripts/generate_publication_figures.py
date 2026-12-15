@@ -156,7 +156,7 @@ def snapshot_schematic(banner: plt.Axes) -> None:
     }
 
     def label(x, y, value, size=7.6, color=ink, weight="normal", **kwargs):
-        banner.text(x, y, value, fontsize=max(6.7, size * .90), color=color, weight=weight,
+        banner.text(x, y, value, fontsize=max(7.12, size * .90), color=color, weight=weight,
                     ha=kwargs.pop("ha", "left"), va="center", **kwargs)
 
     def stroke(points, color, width=0.9, **kwargs):
@@ -234,7 +234,7 @@ def snapshot_schematic(banner: plt.Axes) -> None:
     # A. Single post-exposure draw. The magnified cells use the same glyphs as the picks.
     label(0, 247, "A.", 10.5 / .90, "black", "bold")
     label(32, 247, "Single blood snapshot", 9.0, weight="bold")
-    label(32, 226, "Post-exposure TCRβ · No day-0", 7.6, muted)
+    label(4, 226, "Post-exposure TCRβ (TRB) · No day-0", 7.3, muted)
     for divider in (279, 696):
         stroke([(divider, 14), (divider, 232)], rule, .65)
     ellipse(60, 123, 112, 101, "#F8FAFC", zorder=0)
@@ -274,8 +274,8 @@ def snapshot_schematic(banner: plt.Axes) -> None:
     shape((39, 97), [(46, 103), (49, 108), (54, 105), (45, 93), (39, 97)],
           "#DCE8EC", "#708A98", .7)
     stroke([(39, 96), (40, 80)], "#708A98", .7)
-    label(33, 57, "Older adult", 7.1, ha="center")
-    label(33, 43, "CMV⁺", 7.1, muted, ha="center")
+    label(31, 57, "Older adult", 7.1, ha="center")
+    label(31, 43, "CMV⁺", 7.1, ochre, ha="center")
 
     arrow((65, 113), (80, 113))
     # Glass tube, plasma meniscus and erythrocyte sediment.
@@ -296,22 +296,31 @@ def snapshot_schematic(banner: plt.Axes) -> None:
           "#896078", "#64475B", .85)
     for rib in range(87, 110, 4):
         stroke([(rib, 153.2), (rib, 159.5)], "#BFA5B3", .67)
-    label(98, 57, "Blood", 7.1, ha="center")
-    # Two fine leaders indicate magnification of the populations in this tube.
-    stroke([(110.5, 125), (121, 125), (138, 148)], "#9AA9B0", .65)
-    stroke([(110.5, 106), (119, 106), (138, 81)], "#9AA9B0", .65)
-    t_cell(154, 151, 13.0, "memory", 18)
-    t_cell(188, 151, 10.5, "amber", -26)
-    stroke([(198, 161), (204, 168), (218, 168)], muted, .55)
-    label(193, 180, "TCRβ (TRB)", 7.5, muted)
-    label(194, 126, "Chronic bystanders", 7.2, weight="bold", ha="center")
-    label(194, 110, "CMV / EBV", 7.1, muted, ha="center")
-    t_cell(158, 77, 10.0, "acute", -14, dividing=True)
-    t_cell(189, 74, 7.6, "acute", 28)
-    stroke([(191, 84), (195, 93)], teal, .55)
-    label(198, 95, "CD38⁺ HLA-DR⁺", 7.1, teal, ha="center")
-    label(190, 40, "Acute responder wave", 7.2, color=teal, weight="bold", ha="center")
-    label(190, 24, "YF-17D / SARS-CoV-2", 7.1, muted, ha="center")
+    label(100, 57, "Blood", 7.1, ha="center")
+    # Two color-coded bent arrows indicate magnification of the populations in this tube.
+    stroke([(110.5, 126), (121, 126)], ochre, .95)
+    banner.add_patch(patches.FancyArrowPatch(
+        (120.5, 126), (141, 146), arrowstyle="-|>", mutation_scale=6.0,
+        color=ochre, lw=.95, shrinkA=0, shrinkB=0,
+    ))
+    stroke([(110.5, 105), (121, 105)], teal, .95)
+    banner.add_patch(patches.FancyArrowPatch(
+        (120.5, 105), (140, 81), arrowstyle="-|>", mutation_scale=6.0,
+        color=teal, lw=.95, shrinkA=0, shrinkB=0,
+    ))
+    label(192, 199, "Chronic bystanders", 7.2, weight="bold", ha="center")
+    ellipse(148, 183, 5.8, 5.8, "#D4A24E", ochre, .75)
+    label(154, 183, "CMV", 7.1, ochre, "bold")
+    ellipse(200, 183, 5.8, 5.8, "#8C9FAE", slate, .75)
+    label(206, 183, "EBV", 7.1, slate, "bold")
+    t_cell(160, 149, 12.2, "amber", -20)
+    t_cell(199, 149, 11.2, "memory", 18)
+    t_cell(162, 76, 10.0, "acute", -14, dividing=True)
+    t_cell(196, 73, 7.6, "acute", 28)
+    stroke([(198, 83), (202, 92)], teal, .55)
+    label(205, 98, "CD38⁺ HLA-DR⁺", 7.1, teal, ha="center")
+    label(186, 40, "Acute responder wave", 7.2, color=teal, weight="bold", ha="center")
+    label(186, 24, "YF-17D / SARS-CoV-2", 7.1, muted, ha="center")
 
     # Conceptual skyline. Heights decrease with rank. Teal marks membership in
     # the interior responder wave, not an increase in sorted clone frequency.
@@ -351,18 +360,22 @@ def snapshot_schematic(banner: plt.Axes) -> None:
     banner.plot([rank_x(r) for r in tail_ranks], [bar_top(r)+7 for r in tail_ranks],
                 ls=(0, (2.3, 1.8)), color=ink, lw=.95)
     stroke([(320, 172), (340, 172)], ink, .95, ls=(0, (2.3, 1.8)))
-    label(347, 172, r"Upper-tail decay $\hat{\alpha}_R$", 9.3, ink)
+    label(347, 172, r"Upper-tail decay $\hat{\alpha}_R$", 9.9, ink)
 
-    # Herpesvirus memory glyph beside the solitary apex.
-    vx, vy = 319, 202
-    for theta in np.linspace(0, 2*np.pi, 10, endpoint=False):
-        dx, dy = np.cos(theta), np.sin(theta)
-        stroke([(vx+5.0*dx, vy+5.0*dy), (vx+7.0*dx, vy+7.0*dy)], ochre, .75)
-    ellipse(vx, vy, 10.9, 10.9, "#F6E7C8", ochre, .8)
-    banner.add_patch(patches.RegularPolygon((vx, vy), 6, radius=3.25, orientation=.20,
-                                            facecolor="#DCB877", edgecolor=ochre, lw=.6))
-    label(332, 210, "Chronic", 7.2, slate, "bold")
-    label(332, 195, "mega-clones", 7.2, slate, "bold")
+    # Herpesvirus memory glyphs (gold CMV + slate EBV) beside the solitary apex.
+    vx = 319
+    for vy, fill_c, core_c, edge_c in (
+        (211, "#F6E7C8", "#DCB877", ochre),
+        (194, "#DCE3E8", "#94A3B8", slate),
+    ):
+        for theta in np.linspace(0, 2*np.pi, 10, endpoint=False):
+            dx, dy = np.cos(theta), np.sin(theta)
+            stroke([(vx+4.2*dx, vy+4.2*dy), (vx+5.8*dx, vy+5.8*dy)], edge_c, .7)
+        ellipse(vx, vy, 9.2, 9.2, fill_c, edge_c, .75)
+        banner.add_patch(patches.RegularPolygon((vx, vy), 6, radius=2.7, orientation=.20,
+                                                facecolor=core_c, edgecolor=edge_c, lw=.55))
+    label(332, 211, "Chronic", 7.2, slate, "bold")
+    label(332, 194, "mega-clones", 7.2, slate, "bold")
 
     # Network attached to the actual selected bar tips by thin registration lines.
     neighbor_nodes = [(36, 103), (52, 118), (76, 109), (111, 124), (175, 103)]
@@ -375,7 +388,7 @@ def snapshot_schematic(banner: plt.Axes) -> None:
     for (nx, ny), diameter in zip(nodes, (5.5, 6.5, 7.5, 6.5, 5.5)):
         ellipse(nx, ny, diameter, diameter, teal, "white", .75, zorder=3)
     label(516, 140, "Convergent wave", 7.8, teal, "bold", ha="center")
-    label(544, 116, r"$W_{\mathrm{excess}}$", 9.3, muted)
+    label(544, 116, r"$W_{\mathrm{excess}}$", 9.9, muted)
     label(540, 92, "Syn. / 1-aa", 7.1, muted)
     stroke([(nodes[-1][0]+4, 103), (536, 103)], "#7BB7AD", .65)
 
@@ -392,16 +405,16 @@ def snapshot_schematic(banner: plt.Axes) -> None:
     stroke([(625, floor-2), (625, 98)], "#85969F", .8, ls=(0, (1.3, 2.5)))
     for sx in range(633, 677, 4):
         stroke([(sx, floor), (sx, floor+3.5)], "#B9C6CB", 1.5)
-    label(658, 121, "Singletons", 7.1, muted, ha="center")
-    label(658, 105, "Strip c = 1", 7.3, muted, ha="center")
+    label(654, 121, "Singletons", 7.1, muted, ha="center")
+    label(654, 105, "Strip c = 1", 7.3, muted, ha="center")
     label(638, 26, "Retain c ≥ 2", 7.4, muted, ha="center")
 
     # Same snapshot, two rankings. Match the cell identities and colors to the sample.
     label(712, 247, "Single-snapshot top picks", 9.0, weight="bold")
-    label(716, 174, "Raw abundance rank", 7.9, weight="bold")
-    label(716, 90, "DecrowdTCR", 7.9, ink, "bold")
-    label(835, 90, "Upper-tail conditioned", 7.3, muted)
-    stroke([(714, 102), (994, 102)], rule, .65)
+    label(716, 210, "Raw abundance rank", 7.9, weight="bold")
+    label(716, 108, "DecrowdTCR", 7.9, ink, "bold")
+    label(835, 108, "Upper-tail conditioned", 7.3, muted)
+    stroke([(714, 126), (994, 126)], rule, .65)
 
     def rank_icon(x, y, conditioned=False):
         heights = (22, 15, 10, 7, 5, 3.4)
@@ -414,19 +427,19 @@ def snapshot_schematic(banner: plt.Axes) -> None:
                   (x+22, y+22, x+26, y+13, x+30, y+7)], "none", ink, 1.45, closed=False)
             stroke([(x-2, y+19), (x+7, y+19)], crimson, .95, ls=(0, (2, 1.4)))
 
-    rank_icon(726, 130)
-    rank_icon(726, 45, conditioned=True)
-    label(704, 23, r"$\hat{\alpha}_R, W_{\mathrm{excess}}$", 9.3, muted)
-    for cy in (141, 56):
+    rank_icon(726, 165)
+    rank_icon(726, 61, conditioned=True)
+    label(701, 38, r"$\hat{\alpha}_R, W_{\mathrm{excess}}$", 9.9, muted)
+    for cy in (176, 72):
         arrow((765, cy), (789, cy), computational=True)
     picks_x = (812, 854, 896, 938)
     for px, kind, angle in zip(picks_x, ("memory", "amber", "memory", "amber"), (18, -26, 65, 15)):
-        t_cell(px, 141, 10.0, kind, angle)
+        t_cell(px, 176, 10.0, kind, angle)
     for px, angle in zip(picks_x, (-14, 28, 56, -40)):
-        t_cell(px, 56, 10.0, "acute", angle)
-    for cy, accent, msg in ((114, crimson, "Memory clones dominate apex"),
-                            (26, teal, "Isolates acute responders")):
-        icon_x = 780 if accent == crimson else 809
+        t_cell(px, 72, 10.0, "acute", angle)
+    for cy, accent, msg in ((144, crimson, "Memory clones dominate apex"),
+                            (38, teal, "Isolates acute responders")):
+        icon_x = 780 if accent == crimson else 817
         ellipse(icon_x, cy, 10, 10, "#FAECEB" if accent == crimson else "#DFF2ED")
         if accent == crimson:
             stroke([(778, cy-2), (782, cy+2)], accent, 1.1)
@@ -459,7 +472,7 @@ def make_fig1() -> None:
     bottom = gs[2].subgridspec(1, 2, width_ratios=[1, 1.38], wspace=.33)
 
     ax = fig.add_subplot(mid[0])
-    for key, name, color in [("rawat_c1", "Rawat", SKY), ("karakus", "Karakus", TEAL),
+    for key, name, color in [("rawat_c1", "Rawat", SKY), ("karakus", "Karakus", "#2E8B57"),
                              ("mitchell", "Mitchell", PURPLE), ("emerson_2017", "Emerson", CORAL)]:
         sub = atlas[atlas.cohort == key]
         ax.scatter(sub.age, sub.omega_ceiling, s=11, alpha=.55, color=color,
@@ -494,7 +507,7 @@ def make_fig1() -> None:
     effect = rf"${cmv.beta:+.3f}\ \log_{{10}}$ ({10**cmv.beta:.2f}×)"
     p_value = rf"$P = {mantissa}\times 10^{{{int(exponent)}}}$"
     cmv_ax.text(.5, -.29, effect + "\n" + p_value, ha="center", va="bottom",
-                fontsize=8.35, linespacing=1.02)
+                fontsize=8.9, linespacing=1.02)
     cmv_ax.grid(axis="y")
     panel_label(cmv_ax, "C", x=.005, y=1.065)
 
@@ -512,8 +525,9 @@ def make_fig1() -> None:
     ax.annotate("", xy=(peak_x.min(), -1.2), xytext=(peak_x.max(), -1.2),
                 arrowprops=dict(arrowstyle="-|>", lw=.8, color=SLATE, shrinkA=0, shrinkB=0))
     ax.text(peak_x.mean(), .57, "Heavier tail", ha="center", va="bottom", color=SLATE)
-    ax.set(xlim=(-5.45, -1.20), ylim=(-10, 1.75), xlabel=r"Clone log-frequency $\log_{10} f$",
+    ax.set(xlim=(-5.45, -1.20), ylim=(-10, 1.75),
            ylabel="Normalized responder log-odds")
+    ax.set_xlabel(r"Clone log-frequency $\log_{10} f$", fontsize=8.9)
     ax.legend(loc="upper left", borderpad=.1, handlelength=1, labelspacing=.23)
     ax.grid(axis="y")
     panel_label(ax, "D", x=.005, y=1.035)
@@ -768,6 +782,7 @@ def make_fig3() -> None:
         pos = ax.get_position()
         ax.set_position([pos.x0+.072, pos.y0, pos.width-.072, pos.height])
         ablation_panel(ax, per_donor, tests, key, name)
+        ax.tick_params(axis="y", labelsize=9.0)
         panel_label(ax, letter, x=-.48, y=1.02)
 
     ax = fig.add_subplot(gs[2, 0])
@@ -889,28 +904,6 @@ def make_fig4() -> None:
         depth_ax.tick_params(axis="x", which="minor", bottom=False)
 
     ax = fig.add_subplot(gs[1, 0])
-    legend = []
-    for cohort, color, name in [("Pogorelyy_YF", TEAL, "Pogorelyy YF"), ("DeWitt_YF", NAVY, "DeWitt YF")]:
-        sub = longitudinal[longitudinal.cohort == cohort]
-        legend.append(Line2D([], [], color=color, marker="o", ms=3.5, label=f"{name} ({len(sub)})"))
-        for row in sub.itertuples():
-            ax.plot([0, 1], [row.omega_day0, row.omega_acute], ls="-" if row.net_diluted else "--",
-                    marker="o", ms=3.4, lw=1.05, alpha=.85, color=color)
-    cutoff = -1.42
-    high = longitudinal[longitudinal.omega_day0 > cutoff]
-    decline = longitudinal.net_diluted
-    ax.axhline(cutoff, color=GOLD, ls=":", lw=1.15)
-    ax.text(.98, .035, f"Ω₀ = −{abs(cutoff):.2f} ({high.net_diluted.sum()}/{len(high)} decline above)",
-            transform=ax.transAxes, ha="right", color="#805600")
-    ax.text(.50, .965, f"{decline.sum()}/{len(decline)} ({100*decline.mean():.1f}%) decline",
-            transform=ax.transAxes, ha="center", va="top")
-    ax.set(xlim=(-.25, 1.25), ylim=(-3.15, -.46), xticks=[0, 1], xticklabels=["Day 0", "Acute\n(d14 / d15)"],
-           ylabel=r"Dominant-clone concentration $\Omega(R)$")
-    ax.legend(handles=legend, loc="lower center", bbox_to_anchor=(.50, 1.012), ncol=2)
-    ax.grid(axis="y")
-    panel_label(ax, "C", x=-.19, y=1.04)
-
-    ax = fig.add_subplot(gs[1, 1])
     delta = wave.wave_influx_Delta
     baseline = (2+delta) * 10**wave.log10_pC2_bg
     influx = delta * wave.wave_Herfindahl_HW
@@ -943,7 +936,28 @@ def make_fig4() -> None:
     for axis in (ax.xaxis, ax.yaxis):
         axis.set_ticks([1e-5, 1e-4, 1e-3, 1e-2], labels=["10⁻⁵", "10⁻⁴", "10⁻³", "10⁻²"])
     ax.minorticks_off()
-    panel_label(ax, "D", x=-.18, y=1.04)
+    panel_label(ax, "C", x=-.19, y=1.14)
+
+    ax = fig.add_subplot(gs[1, 1])
+    legend = []
+    for cohort, color, name in [("Pogorelyy_YF", TEAL, "Pogorelyy YF"), ("DeWitt_YF", NAVY, "DeWitt YF")]:
+        sub = longitudinal[longitudinal.cohort == cohort]
+        legend.append(Line2D([], [], color=color, marker="o", ms=3.5, label=f"{name} ({len(sub)})"))
+        for row in sub.itertuples():
+            ax.plot([0, 1], [row.omega_day0, row.omega_acute], ls="-" if row.net_diluted else "--",
+                    marker="o", ms=3.4, lw=1.05, alpha=.85, color=color)
+    cutoff = -1.42
+    decline = longitudinal.net_diluted
+    ax.axhline(cutoff, color=GOLD, ls=":", lw=1.15)
+    ax.text(.98, .035, f"Ω₀ = −{abs(cutoff):.2f}",
+            transform=ax.transAxes, ha="right", color="#805600")
+    ax.text(.50, .965, f"{decline.sum()}/{len(decline)} ({100*decline.mean():.1f}%) decline",
+            transform=ax.transAxes, ha="center", va="top")
+    ax.set(xlim=(-.25, 1.25), ylim=(-3.15, -.46), xticks=[0, 1], xticklabels=["Day 0", "Acute\n(d14 / d15)"],
+           ylabel=r"Dominant-clone concentration $\Omega(R)$")
+    ax.legend(handles=legend, loc="lower center", bbox_to_anchor=(.50, 1.012), ncol=2)
+    ax.grid(axis="y")
+    panel_label(ax, "D", x=-.19, y=1.14)
     save_both(fig, "fig4_depth_phase_transition_and_dilution", tight=False)
 
 def t1d_contrasts():

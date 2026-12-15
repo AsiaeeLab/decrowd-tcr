@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "decrowdtcr"
+version = "0.1.0"
+description = "Memory crowding and frozen Proposition-1 scores for single-snapshot TRB repertoires"
+readme = "README.md"
+requires-python = ">=3.10"
+license = {file = "LICENSE"}
+authors = [
+    {name = "Amir Asiaee"},
+    {name = "Polina Bombina"},
+    {name = "Kevin R. Coombes"},
+]
+dependencies = ["numpy>=1.21.5,<2", "pandas>=1.5.3,<2.3", "scipy>=1.10", "matplotlib>=3.7.1"]
+
+[project.scripts]
+decrowdtcr = "decrowdtcr.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+namespaces = false
+
+[tool.setuptools.package-data]
+decrowdtcr = ["checkpoints/*.json"]

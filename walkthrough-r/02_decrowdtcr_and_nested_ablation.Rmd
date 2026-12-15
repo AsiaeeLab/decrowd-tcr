@@ -25,6 +25,7 @@ knitr::opts_chunk$set(
   dpi = 150
 )
 
+library(decrowdtcr)
 library(data.table)
 setDTthreads(1)
 library(ggplot2)
@@ -136,14 +137,34 @@ $$A_R(z_{\mathrm{core},i}) = -\frac{(z_{\mathrm{core},i} - \hat{\mu})^2}{2\hat{\
 3. **Sign-constrained $L_2$-regularized mark Bayes factor ($\hat{\boldsymbol{\beta}}^{\top} \tilde{\mathbf{m}}_i$):** Over eight zero-magic-constant sequence and sharing marks $\mathbf{m}_i = [\mathbb{I}(S_{\mathrm{ex}}>0),\, S_{\mathrm{ex}},\, \mathbb{I}(M_{\mathrm{ex}}>0),\, M_{\mathrm{ex}},\, \mathbb{I}(S_{\mathrm{ex}}>0 \land M_{\mathrm{ex}}>0),\, H_{\mathrm{chron}},\, \log(1+n_{\mathrm{naive}}),\, O_i]^{\top}$ (standardized on training rows), we fit donor-balanced $L_2$-regularized ($\lambda_2 = 10.0$) logistic regression via `L-BFGS-B` with exact fixed offset $A_R(z_{\mathrm{core},i})$ and biophysical sign constraints ($\beta_1,\dots,\beta_5 \ge 0$ for convergent wave marks; $\beta_6, \beta_7, \beta_8 \le 0$ for chronic/public/non-canonical penalties). The final single-sample score is
 $$S_i = A_R(z_{\mathrm{core},i}) + \hat{\boldsymbol{\beta}}^{\top} \tilde{\mathbf{m}}_i.$$
 
-Below we implement all three estimators directly in pure R (`donor_tail_alpha_r`, `fit_truncnorm_map_r`, and `fit_prop1_mark_logit_r` via `stats::optim`) so you can inspect and modify every step line by line.
+## Score a Single Repertoire
+
+Donor S1 has 1,500 candidate clones in the deposited V-subfamily shortlist. We use the checkpoint fitted with family S held out. The donor summary supplies $\Omega(R)$ measured on the full repertoire. The checks below compare the fitted tail rate and the number of top-25 responders with the published donor-level results.
+
+```{r score-donor-s1, fig.width=9, fig.height=4.3, fig.cap="Donor S1. Gold triangles mark clones selected only by raw abundance. Teal circles mark clones selected only by DecrowdTCR, and teal diamonds mark agreement. Rings in panel B identify the same 25 DecrowdTCR picks."}
+INPUT_DIR <- Sys.getenv("PROP1_INPUT_DIR", unset = file.path("..", "inputs", "prop1"))
+shortlist_rows <- function(unit) {
+  as.data.table(readRDS(file.path(INPUT_DIR, paste0("shortlist_", unit, ".rds"))))
+}
+s1_features <- shortlist_rows("subfamily")[outer == "query" & donor == "S1"]
+hits_sub <- fread(file.path(RESULTS_DIR, "prop1_bayes", "prop1_per_donor_hits_subfamily.csv"))
+s1_summary <- hits_sub[donor == "S1"]
+
+model <- load_frozen_model(unit = "subfamily", split = "S")
+alpha <- estimate_alpha(s1_features$z_core)
+ranked <- score_repertoire(s1_features, assay = "rna", model = model, use_python = "never")
+stopifnot(nrow(s1_features) == 1500L, nrow(s1_summary) == 1L,
+          abs(alpha - s1_summary$alpha_R) < 1e-12,
+          all(abs(ranked$alpha_R - alpha) < 1e-12),
+          sum(head(ranked$is_positive, 25L)) == s1_summary[["D_prop1@25"]])
+plot_decrowd(ranked, top_n = 25L, omega = s1_summary$omega)
+```
+
+## Refit the Burst and Mark Models
+
+For the training example we estimate the donor tail with `estimate_alpha()` and fit the burst and mark models with `stats::optim()`. The same two fitting functions are used below for the independent fold refits.
 
 ```{r lbfgsb-pure-r-demo}
-donor_tail_alpha_r <- function(z_top) {
-  u_min <- min(z_top)
-  length(z_top) / max(sum(z_top - u_min), 1e-6)
-}
-
 fit_truncnorm_map_r <- function(x_pos, u_min_vec, weights) {
   nll <- function(par) {
     mu <- par[1]
@@ -202,7 +223,7 @@ fit_prop1_mark_logit_r <- function(M, y, offset, weights, lambda2 = 10.0,
 set.seed(123)
 n_sim <- 800
 z_sim <- 1.5 + rexp(n_sim, rate = 1.0)
-alpha_hat <- donor_tail_alpha_r(z_sim)
+alpha_hat <- estimate_alpha(z_sim)
 u_sim <- min(z_sim)
 M_sim <- cbind(
   I_syn   = rbinom(n_sim, 1, 0.15),
@@ -280,7 +301,6 @@ kable(dcast(s1_sub, label ~ method, value.var = "hits@25"),
 Because every model is scored on the same 64 patients and per-patient top-25 hit counts are discrete and skewed, we compare models with paired two-sided Wilcoxon signed-rank tests and compute 95% confidence intervals via 4,000 donor-resampled bootstraps live in R.
 
 ```{r nested-ablation-r}
-hits_sub   <- fread(file.path(RESULTS_DIR, "prop1_bayes", "prop1_per_donor_hits_subfamily.csv"))
 hits_omer  <- fread(file.path(RESULTS_DIR, "prop1_bayes", "prop1_per_donor_hits_omer.csv"))
 hits_exact <- fread(file.path(RESULTS_DIR, "prop1_bayes", "prop1_per_donor_hits_exact.csv"))
 

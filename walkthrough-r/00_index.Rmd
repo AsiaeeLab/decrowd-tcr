@@ -27,6 +27,8 @@ This folder (`walkthrough-r/`) provides a **pure-R, step-by-step coauthor walkth
 
 It is deliberately separated from the fast Python reproducibility pipeline (`../src/`, `../scripts/`, `../tests/`). Every report below runs in **native R** (`data.table`, `ggplot2`, `sandwich`, `lmtest`, `stats::optim`) with zero `reticulate` wrappers for core math or statistics, so you can read, execute, and modify every regression, paired test, bootstrap, and theoretical curve directly in R.
 
+Before knitting the reports, install the [DecrowdTCR R package](../r-package/decrowdtcr/) with `R CMD INSTALL ../r-package/decrowdtcr` from this directory. Its `compute_omega()`, `estimate_alpha()`, and feature-table `score_repertoire()` run in native R using the frozen yellow-fever parameters. Report 02 uses `plot_decrowd()` to compare the abundance and model picks for donor S1. Raw sequence scoring uses the companion Python package through `reticulate`. The [installation and usage examples](../README.md#score-a-single-repertoire) cover both interfaces.
+
 # Two-Layer Summary of the Paper
 
 ## Layer 1 — Everyday-English Biology

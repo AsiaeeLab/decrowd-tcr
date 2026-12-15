@@ -1,10 +1,6 @@
 # Independently fit each clone unit on its real pooled and outer training shortlists.
 verify_unit <- function(unit,hits_sub) {
-tmp <- tempfile(fileext = ".csv")
-status <- system2("python3", c("../scripts/prop1_bayes/export_r_inputs.py", shQuote(tmp), "--unit", unit))
-stopifnot(status == 0L)
-rows <- fread(tmp)
-unlink(tmp)
+rows <- shortlist_rows(unit)
 query <- rows[outer == "query"]
 
 make_marks <- function(d) {
@@ -15,7 +11,7 @@ make_marks <- function(d) {
 refit <- function(train) {
   train <- copy(train)
   train[, cutoff := min(z_core), by=donor]
-  train[, alpha := donor_tail_alpha_r(z_core), by=donor]
+  train[, alpha := estimate_alpha(z_core), by=donor]
   med <- median(unique(train[, .(donor,alpha)])$alpha)
   pos <- train[is_positive==1L]
   pos[, w := 1/.N, by=donor]
@@ -45,7 +41,7 @@ for (held in c("external",unique(query[family!="external",family]))) {
     z <- d$z_core
     q <- -.5*((z-model$tn$mu)/model$tn$sigma)^2
     fixed <- q+model$median_alpha*(z-min(z))
-    donor_term <- q+donor_tail_alpha_r(z)*(z-min(z))
+    donor_term <- q+estimate_alpha(z)*(z-min(z))
     marks <- as.vector(scale(make_marks(d),center=model$mk$mu,scale=model$mk$sd) %*% model$mk$beta)
     for (method in c("A_const","B_donor","C_const","D_prop1")) {
       score <- switch(method,A_const=fixed,B_donor=donor_term,C_const=fixed+marks,D_prop1=donor_term+marks)

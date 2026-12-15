@@ -11,7 +11,7 @@
 
 <meta name="author" content="Amir Asiaee, Polina Bombina, and Kevin R. Coombes" />
 
-<meta name="date" content="2026-12-03" />
+<meta name="date" content="2026-12-06" />
 
 <title>Accounting for Memory Crowding Prioritizes Antigen-Driven T-Cell Clones: Pure-R Coauthor Walkthrough</title>
 
@@ -1725,7 +1725,7 @@ border-radius: 0px;
 Antigen-Driven T-Cell Clones: Pure-R Coauthor Walkthrough</h1>
 <h4 class="author">Amir Asiaee, Polina Bombina, and Kevin R.
 Coombes</h4>
-<h4 class="date">December 03, 2026</h4>
+<h4 class="date">December 06, 2026</h4>
 
 </div>
 
@@ -1747,6 +1747,15 @@ R</strong> (<code>data.table</code>, <code>ggplot2</code>,
 with zero <code>reticulate</code> wrappers for core math or statistics,
 so you can read, execute, and modify every regression, paired test,
 bootstrap, and theoretical curve directly in R.</p>
+<p>Before knitting the reports, install the <a href="../r-package/decrowdtcr/">DecrowdTCR R package</a> with
+<code>R CMD INSTALL ../r-package/decrowdtcr</code> from this directory.
+Its <code>compute_omega()</code>, <code>estimate_alpha()</code>, and
+feature-table <code>score_repertoire()</code> run in native R using the
+frozen yellow-fever parameters. Report 02 uses
+<code>plot_decrowd()</code> to compare the abundance and model picks for
+donor S1. Raw sequence scoring uses the companion Python package through
+<code>reticulate</code>. The <a href="../README.md#score-a-single-repertoire">installation and usage
+examples</a> cover both interfaces.</p>
 </div>
 <div id="two-layer-summary-of-the-paper" class="section level1">
 <h1>Two-Layer Summary of the Paper</h1>

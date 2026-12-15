@@ -25,6 +25,7 @@ knitr::opts_chunk$set(
   dpi = 150
 )
 
+library(decrowdtcr)
 library(data.table)
 library(ggplot2)
 library(sandwich)
@@ -71,23 +72,14 @@ $$\Omega(R) = \log_{10}\!\left(\max\!\left\{\sum_{r=1}^{\min(K_{\mathrm{core}},\
 - **Direct biological interpretation:** $10^{-\Omega(R)}$ is the effective number of equally sized clones in the top-1,000 pool. An uncrowded child repertoire has $\Omega(R) \approx -2.5$ to $-2.8$ ($\sim 300\text{--}600$ effective clones), whereas a CMV-inflated adult repertoire reaches $\Omega(R) \approx -1.5$ ($\sim 32$ effective clones).
 - **Additive log scale:** Because $\Omega(R)$ is on a $\log_{10}$ scale, a regression shift of $+0.51$ log$_{10}$ units corresponds directly to a $10^{0.51} \approx 3.2$-fold increase in unlogged concentration.
 
-Below we implement $\Omega(R)$ directly in R and verify its singleton-invariance property on a synthetic clone-count vector before inspecting the real human cohorts.
+We use the R package's `compute_omega()` to verify singleton invariance on a synthetic clone-count vector before inspecting the real human cohorts.
 
 ```{r omega-pure-r}
-compute_omega_r <- function(counts, k_core = 1000L) {
-  c_ge2 <- sort(counts[counts >= 2], decreasing = TRUE)
-  if (length(c_ge2) == 0L) return(NA_real_)
-  k <- min(as.integer(k_core), length(c_ge2))
-  top_c <- c_ge2[seq_len(k)]
-  f_tilde <- top_c / sum(top_c)
-  log10(max(sum(f_tilde^2), 1e-6))
-}
-
 # Verify exact invariance when 50,000 singleton reads are added or removed
 set.seed(42)
 demo_counts <- c(5000, 3200, 1800, rpois(1500, lambda = 12) + 2)
-omega_clean <- compute_omega_r(demo_counts)
-omega_with_singletons <- compute_omega_r(c(demo_counts, rep(1L, 50000L)))
+omega_clean <- compute_omega(demo_counts)$omega_ceiling
+omega_with_singletons <- compute_omega(c(demo_counts, rep(1L, 50000L)))$omega_ceiling
 stopifnot(abs(omega_clean - omega_with_singletons) < 1e-12)
 
 cat(sprintf("Synthetic repertoire Omega(R) = %.6f | Effective top clones 10^(-Omega) = %.1f\n",
